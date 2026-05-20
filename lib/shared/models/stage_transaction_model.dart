@@ -6,6 +6,10 @@ class StageTransactionModel {
   final String transactionType; // 'give' | 'receive'
   final String stage; // 'raw_bangles' | 'polish' | 'gold' | 'mena'
   final String? designId;
+  final String? designName; // joined field
+  final String? designNumber; // joined field
+  final String? designImage; // joined field
+  final String status; // 'active', 'completed', 'cancelled'
   final double? weightGiven; // grams
   final double? weightReceived; // grams
   final int? jodiGiven;
@@ -14,9 +18,14 @@ class StageTransactionModel {
   final double? amountPayable;
   final bool isPaid;
   final String? notes;
+  final DateTime? receiveDate;
   final String? createdBy;
   final DateTime transactionDate;
   final DateTime createdAt;
+  /// Per-size given weights in grams, e.g. {"2/2": 450.0, "2/4": 620.0}
+  final Map<String, double> sizeWeightsGiven;
+  /// Per-size received weights in grams
+  final Map<String, double> sizeWeightsReceived;
 
   const StageTransactionModel({
     required this.id,
@@ -25,6 +34,10 @@ class StageTransactionModel {
     required this.transactionType,
     required this.stage,
     this.designId,
+    this.designName,
+    this.designNumber,
+    this.designImage,
+    required this.status,
     this.weightGiven,
     this.weightReceived,
     this.jodiGiven,
@@ -36,6 +49,9 @@ class StageTransactionModel {
     this.createdBy,
     required this.transactionDate,
     required this.createdAt,
+    this.receiveDate,
+    this.sizeWeightsGiven = const {},
+    this.sizeWeightsReceived = const {},
   });
 
   bool get isGive => transactionType == 'give';
@@ -43,6 +59,10 @@ class StageTransactionModel {
 
   bool get isPaidPerJodi => stage == 'mena';
   bool get isPaidPerKg => stage == 'raw_bangles' || stage == 'polish' || stage == 'gold';
+
+  bool get isActive => status == 'active';
+  bool get isCompleted => status == 'completed';
+  bool get isCancelled => status == 'cancelled';
 
   /// Weight difference (loss) when received weight < given weight
   double? get weightLoss {
@@ -68,6 +88,8 @@ class StageTransactionModel {
   }
 
   factory StageTransactionModel.fromMap(Map<String, dynamic> map) {
+    final designsMap = map['designs'] as Map<String, dynamic>?;
+
     return StageTransactionModel(
       id: map['id'] as String,
       workerId: map['worker_id'] as String,
@@ -77,6 +99,10 @@ class StageTransactionModel {
       transactionType: map['transaction_type'] as String,
       stage: map['stage'] as String,
       designId: map['design_id'] as String?,
+      designName: designsMap?['name_en'] as String?,
+      designNumber: designsMap?['design_number'] as String?,
+      designImage: designsMap?['photo_url'] as String?,
+      status: map['status'] as String? ?? 'active',
       weightGiven: map['weight_given'] != null
           ? (map['weight_given'] as num).toDouble()
           : null,
@@ -97,7 +123,18 @@ class StageTransactionModel {
       createdBy: map['created_by'] as String?,
       transactionDate: DateTime.parse(map['transaction_date'] as String),
       createdAt: DateTime.parse(map['created_at'] as String),
+      receiveDate: map['receive_date'] != null
+          ? DateTime.parse(map['receive_date'] as String)
+          : null,
+      sizeWeightsGiven: _parseWeightMap(map['size_weights_given']),
+      sizeWeightsReceived: _parseWeightMap(map['size_weights_received']),
     );
+  }
+
+  static Map<String, double> _parseWeightMap(dynamic raw) {
+    if (raw == null) return {};
+    final map = raw as Map<String, dynamic>;
+    return map.map((k, v) => MapEntry(k, double.parse(v.toString())));
   }
 
   Map<String, dynamic> toInsertMap() => {
@@ -105,6 +142,7 @@ class StageTransactionModel {
         'transaction_type': transactionType,
         'stage': stage,
         'design_id': designId,
+        'status': status,
         'weight_given': weightGiven,
         'weight_received': weightReceived,
         'jodi_given': jodiGiven,
@@ -115,5 +153,8 @@ class StageTransactionModel {
         'notes': notes,
         'created_by': createdBy,
         'transaction_date': transactionDate.toIso8601String(),
+        if (receiveDate != null) 'receive_date': receiveDate!.toIso8601String(),
+        if (sizeWeightsGiven.isNotEmpty) 'size_weights_given': sizeWeightsGiven,
+        if (sizeWeightsReceived.isNotEmpty) 'size_weights_received': sizeWeightsReceived,
       };
 }

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
+import '../../../shared/models/design_model.dart';
 import '../repositories/designs_repository.dart';
 
 class AddDesignScreen extends ConsumerStatefulWidget {
@@ -18,10 +19,10 @@ class _AddDesignScreenState extends ConsumerState<AddDesignScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _numberController = TextEditingController();
-  final _weightController = TextEditingController();
 
-  final List<String> _availableSizes = ['2/2', '2/4', '2/6', '2/8'];
   final Set<String> _selectedSizes = {};
+  // Per-size weight controllers — created/destroyed dynamically
+  final Map<String, TextEditingController> _sizeWeightControllers = {};
 
   final List<int> _setSizes = [2, 3, 4, 6];
   int? _selectedSetSize;
@@ -35,8 +36,27 @@ class _AddDesignScreenState extends ConsumerState<AddDesignScreen> {
   void dispose() {
     _nameController.dispose();
     _numberController.dispose();
-    _weightController.dispose();
+    for (final c in _sizeWeightControllers.values) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  TextEditingController _controllerForSize(String size) {
+    return _sizeWeightControllers.putIfAbsent(size, () => TextEditingController());
+  }
+
+  void _toggleSize(String size, bool selected) {
+    setState(() {
+      if (selected) {
+        _selectedSizes.add(size);
+        _controllerForSize(size); // ensure controller exists
+      } else {
+        _selectedSizes.remove(size);
+        _sizeWeightControllers[size]?.dispose();
+        _sizeWeightControllers.remove(size);
+      }
+    });
   }
 
   // ── Image picking ────────────────────────────────────────────────────────────
@@ -115,13 +135,18 @@ class _AddDesignScreenState extends ConsumerState<AddDesignScreen> {
       );
       return;
     }
+    if (_selectedSizes.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select at least one size')),
+      );
+      return;
+    }
 
     setState(() => _isLoading = true);
 
     try {
       final repo = ref.read(designsRepositoryProvider);
 
-      // Check if design number already exists
       final designNumber = _numberController.text.trim();
       final exists = await repo.checkDesignExists(designNumber);
       if (exists) {
@@ -133,18 +158,24 @@ class _AddDesignScreenState extends ConsumerState<AddDesignScreen> {
         return;
       }
 
-      // Upload photo if selected
       String? photoUrl;
       if (_pickedImage != null) {
         photoUrl = await repo.uploadDesignPhoto(_pickedImage!.path);
+      }
+
+      // Build size_weights map from controllers
+      final Map<String, double> sizeWeights = {};
+      for (final size in _selectedSizes) {
+        final val = double.tryParse(_sizeWeightControllers[size]?.text ?? '');
+        if (val != null && val > 0) sizeWeights[size] = val;
       }
 
       final data = {
         'design_number': designNumber,
         'name_en': _nameController.text.trim(),
         'photo_url': photoUrl,
-        'weight_gm': double.tryParse(_weightController.text),
         'available_sizes': _selectedSizes.toList(),
+        'size_weights': sizeWeights.isEmpty ? null : sizeWeights,
         'set_size': _selectedSetSize,
         'is_active': true,
       };
@@ -263,54 +294,59 @@ class _AddDesignScreenState extends ConsumerState<AddDesignScreen> {
                   labelText: 'Design Number (Unique)',
                   border: OutlineInputBorder(),
                 ),
-                keyboardType: TextInputType.number,
+                keyboardType: TextInputType.text,
+                textCapitalization: TextCapitalization.characters,
                 validator: (v) {
-                  if (v == null || v.isEmpty) return 'Required';
-                  if (int.tryParse(v) == null) return 'Must be a valid number';
-                  return null;
-                },
-              ),
-              const SizedBox(height: 16),
-
-              // ── Weight ────────────────────────────────────────────────────
-              TextFormField(
-                controller: _weightController,
-                decoration: const InputDecoration(
-                  labelText: 'Weight (gm)',
-                  border: OutlineInputBorder(),
-                ),
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                validator: (v) {
-                  if (v == null || v.isEmpty) return 'Required';
-                  if (double.tryParse(v) == null) return 'Must be a valid number';
+                  if (v == null || v.trim().isEmpty) return 'Required';
                   return null;
                 },
               ),
               const SizedBox(height: 24),
 
-              // ── Available sizes ───────────────────────────────────────────
-              Text('Available Sizes', style: AppTextStyles.titleMedium),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: _availableSizes.map((size) {
-                  final isSelected = _selectedSizes.contains(size);
-                  return FilterChip(
-                    label: Text(size),
-                    selected: isSelected,
-                    onSelected: (selected) {
-                      setState(() {
-                        if (selected) {
-                          _selectedSizes.add(size);
-                        } else {
-                          _selectedSizes.remove(size);
-                        }
-                      });
-                    },
-                  );
-                }).toList(),
+              // ── Available sizes + per-size weights ────────────────────────
+              Text('Available Sizes & Weights', style: AppTextStyles.titleMedium),
+              const SizedBox(height: 4),
+              Text(
+                'Select sizes and enter the weight (in grams) per bangle for each size.',
+                style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
               ),
+              const SizedBox(height: 12),
+              ...kAllBangleSizes.map((size) {
+                final isSelected = _selectedSizes.contains(size);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CheckboxListTile(
+                      value: isSelected,
+                      onChanged: (val) => _toggleSize(size, val ?? false),
+                      title: Text(size, style: AppTextStyles.bodyMedium),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                    ),
+                    if (isSelected) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(left: 16, right: 8, bottom: 12),
+                        child: TextFormField(
+                          controller: _controllerForSize(size),
+                          decoration: InputDecoration(
+                            labelText: 'Weight per bangle for $size (grams)',
+                            border: const OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          validator: (v) {
+                            if (v == null || v.isEmpty) return 'Enter weight for $size';
+                            if (double.tryParse(v) == null) return 'Invalid number';
+                            return null;
+                          },
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              }),
+
               const SizedBox(height: 24),
 
               // ── Set size ──────────────────────────────────────────────────

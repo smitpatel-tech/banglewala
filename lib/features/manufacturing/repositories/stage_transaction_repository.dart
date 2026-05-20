@@ -15,7 +15,7 @@ class StageTransactionRepository {
   }) async {
     final data = await _client
         .from(SupabaseConstants.stageTransactionsTable)
-        .select('*, workers(name)')
+        .select('*, workers(name), designs(name_en, design_number, photo_url)')
         .eq('worker_id', workerId)
         .order('transaction_date', ascending: false)
         .limit(limit);
@@ -36,7 +36,7 @@ class StageTransactionRepository {
   }) async {
     var query = _client
         .from(SupabaseConstants.stageTransactionsTable)
-        .select('*, workers(name)');
+        .select('*, workers(name), designs(name_en, design_number, photo_url)');
 
     if (stage != null) query = query.eq('stage', stage);
     if (transactionType != null) {
@@ -61,7 +61,7 @@ class StageTransactionRepository {
   Future<List<StageTransactionModel>> fetchUnpaid(String workerId) async {
     final data = await _client
         .from(SupabaseConstants.stageTransactionsTable)
-        .select('*, workers(name)')
+        .select('*, workers(name), designs(name_en, design_number, photo_url)')
         .eq('worker_id', workerId)
         .eq('transaction_type', 'receive')
         .eq('is_paid', false)
@@ -78,19 +78,58 @@ class StageTransactionRepository {
     final response = await _client
         .from(SupabaseConstants.stageTransactionsTable)
         .insert(transaction.toInsertMap())
-        .select('*, workers(name)')
+        .select('*, workers(name), designs(name_en, design_number, photo_url)')
         .single();
 
     return StageTransactionModel.fromMap(response);
   }
 
-  /// Record a Receive Work transaction.
-  Future<StageTransactionModel> receiveWork(
-      StageTransactionModel transaction) async {
+  /// Fetch active (pending) give tasks for a specific worker — tasks where
+  /// weight_received is still null (not yet received).
+  Future<List<StageTransactionModel>> fetchActiveTasks(String workerId) async {
+    final data = await _client
+        .from(SupabaseConstants.stageTransactionsTable)
+        .select('*, workers(name), designs(name_en, design_number, photo_url)')
+        .eq('worker_id', workerId)
+        .eq('transaction_type', 'give')
+        .isFilter('weight_received', null)
+        .order('transaction_date', ascending: false);
+
+    return (data as List<dynamic>)
+        .map((e) => StageTransactionModel.fromMap(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Record a Receive Work transaction by UPDATING the existing give row.
+  /// Preserves transaction_date (give date) and writes receive_date separately.
+  Future<StageTransactionModel> receiveWork({
+    required String transactionId,
+    required double? weightReceived,
+    required int? jodiReceived,
+    required double? rate,
+    required double? amountPayable,
+    required String? notes,
+    required DateTime receiveDate,
+    Map<String, double> sizeWeightsReceived = const {},
+  }) async {
+    final updateData = <String, dynamic>{
+      'status': 'completed',
+      'weight_received': weightReceived,
+      'jodi_received': jodiReceived,
+      'rate': rate,
+      'amount_payable': amountPayable,
+      'notes': notes,
+      'receive_date': receiveDate.toIso8601String(),
+    };
+    if (sizeWeightsReceived.isNotEmpty) {
+      updateData['size_weights_received'] = sizeWeightsReceived;
+    }
+
     final response = await _client
         .from(SupabaseConstants.stageTransactionsTable)
-        .insert(transaction.toInsertMap())
-        .select('*, workers(name)')
+        .update(updateData)
+        .eq('id', transactionId)
+        .select('*, workers(name), designs(name_en, design_number, photo_url), size_weights_given, size_weights_received')
         .single();
 
     return StageTransactionModel.fromMap(response);
@@ -116,12 +155,12 @@ class StageTransactionRepository {
         .eq('transaction_type', 'give')
         .gte('transaction_date', startOfMonth.toIso8601String());
 
-    // Fetch this month's receive transactions
+    // Fetch this month's receive (completed) transactions
     final receives = await _client
         .from(SupabaseConstants.stageTransactionsTable)
         .select('stage, weight_received, jodi_received, amount_payable, is_paid')
-        .eq('transaction_type', 'receive')
-        .gte('transaction_date', startOfMonth.toIso8601String());
+        .eq('status', 'completed')
+        .gte('receive_date', startOfMonth.toIso8601String());
 
     double totalPayable = 0;
     double totalPaid = 0;
@@ -141,5 +180,30 @@ class StageTransactionRepository {
       'totalPayableThisMonth': totalPayable,
       'unpaidAmount': unpaid,
     };
+  }
+
+  /// Fetch completed (received) transactions for a specific karigar and month
+  /// for the Hisab booklet. Returns all transactions where receive_date falls
+  /// within the given [year] and [month].
+  Future<List<StageTransactionModel>> fetchHisab({
+    required String workerId,
+    required int year,
+    required int month,
+  }) async {
+    final startDate = DateTime(year, month, 1);
+    final endDate = DateTime(year, month + 1, 1);
+
+    final data = await _client
+        .from(SupabaseConstants.stageTransactionsTable)
+        .select('*, workers(name), designs(name_en, design_number, photo_url)')
+        .eq('worker_id', workerId)
+        .eq('status', 'completed')
+        .gte('receive_date', startDate.toIso8601String())
+        .lt('receive_date', endDate.toIso8601String())
+        .order('receive_date', ascending: true);
+
+    return (data as List<dynamic>)
+        .map((e) => StageTransactionModel.fromMap(e as Map<String, dynamic>))
+        .toList();
   }
 }

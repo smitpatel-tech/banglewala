@@ -48,12 +48,30 @@ class RawBanglesScreen extends StatelessWidget {
             ),
             _buildOptionCard(
               context,
+              title: 'Issue Metal',
+              subtitle: 'Assign metal stock to Karigar',
+              icon: Icons.assignment_returned_rounded,
+              color: const Color(0xFFFFF9C4), // Light yellow
+              iconColor: Colors.yellow.shade900,
+              route: '/manufacturing/raw-bangles/issue-metal',
+            ),
+            _buildOptionCard(
+              context,
               title: 'Bangles',
               subtitle: 'Active batches, give & receive work',
               icon: Icons.lens_blur_rounded,
               color: const Color(0xFFF3E5F5),
               iconColor: Colors.purple.shade700,
               route: '/manufacturing/raw-bangles/bangles',
+            ),
+            _buildOptionCard(
+              context,
+              title: 'Metal Ledger',
+              subtitle: 'Karigar metal history & balances',
+              icon: Icons.history_edu_rounded,
+              color: const Color(0xFFE8F5E9), // Light green
+              iconColor: Colors.green.shade800,
+              route: '/manufacturing/raw-bangles/metal-ledger',
             ),
             _buildOptionCard(
               context,

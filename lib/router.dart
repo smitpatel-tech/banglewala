@@ -8,13 +8,19 @@ import '../features/billing/screens/billing_home_screen.dart';
 import '../features/inventory/screens/inventory_home_screen.dart';
 import '../features/inventory/screens/designs_list_screen.dart';
 import '../features/inventory/screens/add_design_screen.dart';
+import '../features/inventory/screens/edit_design_screen.dart';
 import '../features/manufacturing/screens/manufacturing_home_screen.dart';
 import '../features/manufacturing/screens/bangles_sub_screen.dart';
 import '../features/manufacturing/screens/hisab_sub_screen.dart';
+import '../features/manufacturing/screens/karigar_hisab_detail_screen.dart';
 import '../features/manufacturing/screens/raw_bangles_screen.dart';
+import '../features/manufacturing/screens/issue_metal_screen.dart';
+import '../features/manufacturing/screens/metal_ledger_screen.dart';
+import '../features/manufacturing/screens/metal_purchases_screen.dart';
 import '../features/manufacturing/screens/stage_transaction_form_screen.dart';
 import '../features/manufacturing/screens/worker_form_screen.dart';
 import '../shared/models/worker_model.dart';
+import '../shared/models/design_model.dart';
 import '../features/manufacturing/screens/workers_list_screen.dart';
 import '../features/settings/screens/settings_home_screen.dart';
 import '../shared/widgets/app_shell.dart';
@@ -80,6 +86,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
             routes: [
               GoRoute(
+                path: 'metal-purchase',
+                builder: (context, state) => const MetalPurchasesScreen(),
+              ),
+              GoRoute(
                 path: 'workers',
                 builder: (context, state) => const WorkersListScreen(),
                 routes: [
@@ -97,12 +107,29 @@ final routerProvider = Provider<GoRouter>((ref) {
                 builder: (context, state) => const RawBanglesScreen(),
                 routes: [
                   GoRoute(
+                    path: 'issue-metal',
+                    builder: (context, state) => const IssueMetalScreen(),
+                  ),
+                  GoRoute(
+                    path: 'metal-ledger',
+                    builder: (context, state) => const MetalLedgerScreen(),
+                  ),
+                  GoRoute(
                     path: 'bangles',
                     builder: (context, state) => const BanglesSubScreen(),
                   ),
                   GoRoute(
                     path: 'hisab',
                     builder: (context, state) => const HisabSubScreen(),
+                    routes: [
+                      GoRoute(
+                        path: ':workerId',
+                        builder: (context, state) {
+                          final workerId = state.pathParameters['workerId']!;
+                          return KarigarHisabDetailScreen(workerId: workerId);
+                        },
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -135,6 +162,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'add',
                     builder: (context, state) => const AddDesignScreen(),
+                  ),
+                  GoRoute(
+                    path: 'edit',
+                    builder: (context, state) {
+                      final design = state.extra as DesignModel;
+                      return EditDesignScreen(design: design);
+                    },
                   ),
                 ],
               ),

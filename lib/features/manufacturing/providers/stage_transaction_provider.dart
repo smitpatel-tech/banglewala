@@ -35,6 +35,13 @@ final workerTransactionsProvider = FutureProvider.family<List<StageTransactionMo
   return repository.fetchByWorker(workerId);
 });
 
+/// FutureProviderFamily to fetch active (pending) tasks for a specific worker.
+/// Used to populate the "Select Batch" dropdown in Receive Work form.
+final activeWorkerTasksProvider = FutureProvider.family<List<StageTransactionModel>, String>((ref, workerId) async {
+  final repository = ref.watch(stageTransactionRepositoryProvider);
+  return repository.fetchActiveTasks(workerId);
+});
+
 /// Notifier to handle giving/receiving work.
 class StageTransactionActionNotifier extends Notifier<AsyncValue<void>> {
   @override
@@ -55,11 +62,35 @@ class StageTransactionActionNotifier extends Notifier<AsyncValue<void>> {
     }
   }
 
-  Future<bool> receiveWork(StageTransactionModel transaction) async {
+  Future<bool> receiveWork({
+    required String transactionId,
+    required String workerId,
+    required double? weightReceived,
+    required int? jodiReceived,
+    required double? rate,
+    required double? amountPayable,
+    required String? notes,
+    required DateTime receiveDate,
+    Map<String, double> sizeWeightsReceived = const {},
+  }) async {
     state = const AsyncValue.loading();
     try {
       final repository = ref.read(stageTransactionRepositoryProvider);
-      await repository.receiveWork(transaction);
+      await repository.receiveWork(
+        transactionId: transactionId,
+        weightReceived: weightReceived,
+        jodiReceived: jodiReceived,
+        rate: rate,
+        amountPayable: amountPayable,
+        notes: notes,
+        receiveDate: receiveDate,
+        sizeWeightsReceived: sizeWeightsReceived,
+      );
+      // Refresh all affected providers
+      ref.invalidate(activeWorkerTasksProvider(workerId));
+      ref.invalidate(rawBanglesTransactionsProvider);
+      ref.invalidate(recentTransactionsProvider);
+      ref.invalidate(manufacturingDashboardStatsProvider);
       state = const AsyncValue.data(null);
       return true;
     } catch (e, st) {
@@ -74,3 +105,16 @@ final stageTransactionActionProvider =
     NotifierProvider<StageTransactionActionNotifier, AsyncValue<void>>(
   StageTransactionActionNotifier.new,
 );
+
+/// Record type for the hisab provider key
+typedef HisabKey = ({String workerId, int year, int month});
+
+/// FutureProvider family to fetch Hisab data for a karigar for a given month.
+final hisabProvider = FutureProvider.family<List<StageTransactionModel>, HisabKey>((ref, key) async {
+  final repository = ref.watch(stageTransactionRepositoryProvider);
+  return repository.fetchHisab(
+    workerId: key.workerId,
+    year: key.year,
+    month: key.month,
+  );
+});

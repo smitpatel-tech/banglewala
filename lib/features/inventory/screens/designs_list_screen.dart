@@ -101,7 +101,6 @@ class _DesignCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // ── Photo ──
           Expanded(
             child: design.photoUrl != null && design.photoUrl!.isNotEmpty
                 ? Image.network(design.photoUrl!, fit: BoxFit.cover)
@@ -113,17 +112,32 @@ class _DesignCard extends StatelessWidget {
                     ),
                   ),
           ),
-          // ── Info ──
           Padding(
             padding: const EdgeInsets.all(8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  design.nameEn,
-                  style: AppTextStyles.titleMedium,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        design.nameEn,
+                        style: AppTextStyles.titleMedium,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () =>
+                          context.push('/inventory/designs/edit', extra: design),
+                      borderRadius: BorderRadius.circular(16),
+                      child: const Padding(
+                        padding: EdgeInsets.all(4),
+                        child: Icon(Icons.edit_outlined,
+                            size: 16, color: AppColors.primary),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 2),
                 Text('#${design.designNumber}',
@@ -131,16 +145,23 @@ class _DesignCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Row(
                   children: [
-                    const Icon(Icons.scale, size: 12,
-                        color: AppColors.textSecondary),
+                    const Icon(Icons.scale,
+                        size: 12, color: AppColors.textSecondary),
                     const SizedBox(width: 2),
-                    Text(
-                      design.weightGm != null
-                          ? '${design.weightGm} gm'
-                          : '-',
-                      style: AppTextStyles.bodySmall,
+                    Expanded(
+                      child: Text(
+                        design.sizeWeights.isNotEmpty
+                            ? design.sizeWeights.entries
+                                .map((e) =>
+                                    '${e.key}:${e.value.toStringAsFixed(1)}g')
+                                .join('  ')
+                            : (design.weightGm != null
+                                ? '${design.weightGm}g'
+                                : '-'),
+                        style: AppTextStyles.bodySmall,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                    const Spacer(),
                     if (design.setSize != null)
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -151,8 +172,8 @@ class _DesignCard extends StatelessWidget {
                         ),
                         child: Text(
                           'Set ${design.setSize}',
-                          style: AppTextStyles.labelSmall.copyWith(
-                              color: AppColors.primary),
+                          style: AppTextStyles.labelSmall
+                              .copyWith(color: AppColors.primary),
                         ),
                       ),
                   ],
@@ -169,8 +190,7 @@ class _DesignCard extends StatelessWidget {
                                 color: AppColors.secondaryContainer,
                                 borderRadius: BorderRadius.circular(4),
                               ),
-                              child: Text(s,
-                                  style: AppTextStyles.labelSmall),
+                              child: Text(s, style: AppTextStyles.labelSmall),
                             ))
                         .toList(),
                   ),
@@ -183,3 +203,4 @@ class _DesignCard extends StatelessWidget {
     );
   }
 }
+

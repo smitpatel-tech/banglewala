@@ -6,17 +6,17 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/utils/validators.dart';
+import '../../../shared/models/design_model.dart';
 import '../../../shared/models/stage_transaction_model.dart';
 import '../../../shared/models/worker_model.dart';
-import '../../../shared/models/design_model.dart';
 import '../providers/stage_transaction_provider.dart';
 import '../providers/workers_provider.dart';
-import '../providers/karigar_metal_balance_provider.dart';
+import '../providers/metal_management_provider.dart';
 import '../../inventory/repositories/designs_repository.dart';
 
 class StageTransactionFormScreen extends ConsumerStatefulWidget {
-  final bool isGive; // true for 'Give Work', false for 'Receive Work'
-  final String? initialStage; // optional, to pre-filter workers
+  final bool isGive;
+  final String? initialStage;
 
   const StageTransactionFormScreen({super.key, required this.isGive, this.initialStage});
 
@@ -32,58 +32,256 @@ class _StageTransactionFormScreenState
   WorkerModel? _selectedWorker;
   DesignModel? _selectedDesign;
   DateTime _selectedDate = DateTime.now();
+  StageTransactionModel? _selectedTask;
 
-  final TextEditingController _weightController = TextEditingController();
-  final TextEditingController _jodiController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
   final TextEditingController _rateController = TextEditingController();
+  final TextEditingController _jodiController = TextEditingController();
 
-  double _approximateSets = 0.0;
-
-  @override
-  void initState() {
-    super.initState();
-    _weightController.addListener(_calculateApproxSets);
-  }
+  // Per-size weight controllers keyed by size string e.g. "2/4"
+  final Map<String, TextEditingController> _sizeControllers = {};
 
   @override
   void dispose() {
-    _weightController.removeListener(_calculateApproxSets);
-    _weightController.dispose();
-    _jodiController.dispose();
     _notesController.dispose();
     _rateController.dispose();
+    _jodiController.dispose();
+    for (final c in _sizeControllers.values) c.dispose();
     super.dispose();
   }
 
-  void _calculateApproxSets() {
-    if (_selectedDesign == null || _weightController.text.isEmpty) {
-      setState(() => _approximateSets = 0.0);
-      return;
+  TextEditingController _ctrlFor(String size) =>
+      _sizeControllers.putIfAbsent(size, () => TextEditingController());
+
+  /// Total weight across all size entries (grams).
+  double get _totalWeightGrams {
+    double total = 0;
+    for (final c in _sizeControllers.values) {
+      total += double.tryParse(c.text) ?? 0;
     }
-    final weightGivenGrams = double.tryParse(_weightController.text) ?? 0.0;
-    final designWeight = _selectedDesign!.weightGm;
-    if (designWeight != null && designWeight > 0) {
-      setState(() {
-        _approximateSets = weightGivenGrams / designWeight;
-      });
-    } else {
-      setState(() => _approximateSets = 0.0);
+    return total;
+  }
+
+  /// Build the size_weights map from controllers (only non-zero entries).
+  Map<String, double> get _sizeWeightsMap {
+    final map = <String, double>{};
+    for (final e in _sizeControllers.entries) {
+      final v = double.tryParse(e.value.text);
+      if (v != null && v > 0) map[e.key] = v;
     }
+    return map;
+  }
+
+  List<String> get _activeSizes =>
+      _selectedDesign?.availableSizes ?? (_selectedTask?.sizeWeightsGiven.keys.toList() ?? []);
+
+  void _onWorkerChanged(WorkerModel? value) {
+    setState(() {
+      _selectedWorker = value;
+      _selectedTask = null;
+      _selectedDesign = null;
+      _rateController.text = value?.rate.toString() ?? '';
+      for (final c in _sizeControllers.values) c.clear();
+    });
+  }
+
+  void _onTaskSelected(StageTransactionModel? task) {
+    setState(() {
+      _selectedTask = task;
+      // Auto-fill per-size weights from given
+      for (final c in _sizeControllers.values) c.clear();
+      if (task != null) {
+        for (final e in task.sizeWeightsGiven.entries) {
+          _ctrlFor(e.key).text = e.value.toStringAsFixed(2);
+        }
+      }
+    });
+  }
+
+  void _onDesignSelected(DesignModel design) {
+    setState(() {
+      _selectedDesign = design;
+      for (final c in _sizeControllers.values) c.clear();
+    });
   }
 
   Future<void> _selectDate(BuildContext context) async {
-    final DateTime? picked = await showDatePicker(
+    final picked = await showDatePicker(
       context: context,
       initialDate: _selectedDate,
       firstDate: DateTime(2000),
       lastDate: DateTime(2101),
     );
-    if (picked != null && picked != _selectedDate) {
-      setState(() {
-        _selectedDate = picked;
-      });
+    if (picked != null) setState(() => _selectedDate = picked);
+  }
+
+  // ── Give Work submit ────────────────────────────────────────────────────────
+
+  Future<void> _submitGiveWork(WorkerModel worker) async {
+    final sizeWeights = _sizeWeightsMap;
+    final totalGrams = _totalWeightGrams;
+    final customRate = double.tryParse(_rateController.text) ?? worker.rate;
+
+    if (sizeWeights.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter weight for at least one size')),
+      );
+      return;
     }
+
+    // Metal balance check
+    final balanceAsync = ref.read(karigarMetalBalanceProvider(worker.id));
+    if (balanceAsync.hasValue) {
+      final balanceGrams = balanceAsync.value! * 1000;
+      if (totalGrams > balanceGrams) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                'Warning: Total weight (${totalGrams.toStringAsFixed(0)}g) exceeds balance (${balanceGrams.toStringAsFixed(0)}g).'),
+            backgroundColor: Colors.orange.shade800,
+          ),
+        );
+        return;
+      }
+    }
+
+    final transaction = StageTransactionModel(
+      id: const Uuid().v4(),
+      workerId: worker.id,
+      transactionType: 'give',
+      stage: worker.workerType,
+      designId: _selectedDesign?.id,
+      status: 'active',
+      weightGiven: totalGrams,
+      weightReceived: null,
+      jodiGiven: null,
+      jodiReceived: null,
+      rate: customRate,
+      amountPayable: null,
+      isPaid: false,
+      notes: _notesController.text.trim(),
+      transactionDate: _selectedDate,
+      createdAt: DateTime.now(),
+      sizeWeightsGiven: sizeWeights,
+    );
+
+    final success = await ref.read(stageTransactionActionProvider.notifier).giveWork(transaction);
+
+    if (success && mounted) {
+      ref.invalidate(manufacturingDashboardStatsProvider);
+      ref.invalidate(recentTransactionsProvider);
+      ref.invalidate(karigarMetalBalanceProvider(worker.id));
+      ref.invalidate(rawBanglesTransactionsProvider);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Work successfully given')));
+      context.pop();
+    } else if (mounted) {
+      final error = ref.read(stageTransactionActionProvider).error;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Error: ${error.toString()}')));
+    }
+  }
+
+  // ── Receive Work submit ─────────────────────────────────────────────────────
+
+  Future<void> _submitReceiveWork(WorkerModel worker) async {
+    if (_selectedTask == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select an active task to receive')),
+      );
+      return;
+    }
+
+    final sizeWeightsReceived = _sizeWeightsMap;
+    final totalReceived = _totalWeightGrams;
+    final jodi = int.tryParse(_jodiController.text);
+    final customRate = double.tryParse(_rateController.text) ?? worker.rate;
+    final isMena = worker.isPaidPerJodi;
+
+    double? amountPayable;
+    if (isMena && jodi != null) {
+      amountPayable = jodi * customRate;
+    } else if (!isMena && totalReceived > 0) {
+      amountPayable = (totalReceived / 1000) * customRate;
+    }
+
+    final givenWeight = _selectedTask!.weightGiven ?? 0;
+    final loss = givenWeight - totalReceived;
+    final batchId = '#BTL-${_selectedTask!.id.substring(0, 4).toUpperCase()}';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Confirm Receive Work'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _dialogRow('Batch', batchId),
+            _dialogRow('Total Given', '${givenWeight.toStringAsFixed(2)}g'),
+            _dialogRow('Total Received', '${totalReceived.toStringAsFixed(2)}g'),
+            if (loss > 0)
+              _dialogRow('Metal Difference', '${loss.toStringAsFixed(2)}g',
+                  valueColor: Colors.red),
+            if (jodi != null) _dialogRow('Approx. Jodi', '$jodi pairs'),
+            if (amountPayable != null)
+              _dialogRow('Amount Payable',
+                  'Rs. ${NumberFormat('#,##,##0.00').format(amountPayable)}'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(backgroundColor: Colors.green),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    final success = await ref.read(stageTransactionActionProvider.notifier).receiveWork(
+      transactionId: _selectedTask!.id,
+      workerId: worker.id,
+      weightReceived: totalReceived,
+      jodiReceived: jodi,
+      rate: customRate,
+      amountPayable: amountPayable,
+      notes: _notesController.text.trim(),
+      receiveDate: _selectedDate,
+      sizeWeightsReceived: sizeWeightsReceived,
+    );
+
+    if (success && mounted) {
+      ref.invalidate(karigarMetalBalanceProvider(worker.id));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Work successfully received')));
+      context.pop();
+    } else if (mounted) {
+      final error = ref.read(stageTransactionActionProvider).error;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Error: ${error.toString()}')));
+    }
+  }
+
+  Widget _dialogRow(String label, String value, {Color? valueColor}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: const TextStyle(color: Colors.black54)),
+          Text(value,
+              style: TextStyle(
+                  fontWeight: FontWeight.bold, color: valueColor ?? Colors.black87)),
+        ],
+      ),
+    );
   }
 
   Future<void> _submitForm() async {
@@ -94,76 +292,138 @@ class _StageTransactionFormScreenState
       );
       return;
     }
-    if (widget.isGive && _selectedDesign == null && !(_selectedWorker!.isPaidPerJodi)) {
+
+    final worker = _selectedWorker!;
+    if (widget.isGive) {
+      if (_selectedDesign == null && !worker.isPaidPerJodi) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Please select a design')),
         );
         return;
-    }
-
-    final worker = _selectedWorker!;
-    final weight = double.tryParse(_weightController.text);
-    final jodi = int.tryParse(_jodiController.text);
-    final customRate = double.tryParse(_rateController.text) ?? worker.rate;
-
-    if (weight == null && jodi == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter weight or jodi')),
-      );
-      return;
-    }
-
-    double? amountPayable;
-    if (!widget.isGive) {
-      // Calculate payable amount when receiving work
-      if (worker.isPaidPerJodi && jodi != null) {
-        amountPayable = jodi * customRate;
-      } else if (worker.isPaidPerKg && weight != null) {
-        amountPayable = (weight / 1000) * customRate;
       }
+      await _submitGiveWork(worker);
+    } else {
+      await _submitReceiveWork(worker);
+    }
+  }
+
+  // ── Per-size weight table widget ────────────────────────────────────────────
+
+  Widget _buildSizeWeightTable({required bool isReceive}) {
+    final sizes = _activeSizes;
+    if (sizes.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.orange.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.orange.withValues(alpha: 0.3)),
+        ),
+        child: Text(
+          isReceive
+              ? 'No sizes found in selected batch.'
+              : 'No sizes configured for this design. Edit the design to add sizes.',
+          style: AppTextStyles.bodySmall.copyWith(color: Colors.orange[900]),
+        ),
+      );
     }
 
-    final transaction = StageTransactionModel(
-      id: const Uuid().v4(),
-      workerId: worker.id,
-      transactionType: widget.isGive ? 'give' : 'receive',
-      stage: worker.workerType,
-      designId: _selectedDesign?.id,
-      weightGiven: widget.isGive ? weight : null,
-      weightReceived: !widget.isGive ? weight : null,
-      jodiGiven: widget.isGive ? jodi : null,
-      jodiReceived: !widget.isGive ? jodi : null,
-      rate: customRate,
-      amountPayable: amountPayable,
-      isPaid: false, 
-      notes: _notesController.text.trim(),
-      transactionDate: _selectedDate,
-      createdAt: DateTime.now(),
+    double totalGrams = 0;
+    for (final size in sizes) {
+      totalGrams += double.tryParse(_ctrlFor(size).text) ?? 0;
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          isReceive ? 'Received Weight per Size (grams)' : 'Given Weight per Size (grams)',
+          style: AppTextStyles.titleMedium,
+        ),
+        if (isReceive)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
+            child: Text(
+              'Auto-filled from given weights. Edit if actual differs.',
+              style: AppTextStyles.bodySmall.copyWith(color: Colors.grey[600]),
+            ),
+          )
+        else
+          const SizedBox(height: 8),
+        ...sizes.map((size) {
+          final unitWeight = _selectedDesign?.weightForSize(size) ?? 0;
+          final ctrl = _ctrlFor(size);
+          final enteredGrams = double.tryParse(ctrl.text) ?? 0;
+          final approxJodi = (unitWeight > 0 && enteredGrams > 0)
+              ? (enteredGrams / unitWeight).toStringAsFixed(1)
+              : '-';
+
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 44,
+                  child: Text(size,
+                      style: AppTextStyles.bodyMedium
+                          .copyWith(fontWeight: FontWeight.bold)),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextFormField(
+                    controller: ctrl,
+                    decoration: InputDecoration(
+                      labelText: '$size weight (g)',
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                      suffixText: 'g',
+                    ),
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                if (!isReceive && unitWeight > 0) ...[
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 60,
+                    child: Column(
+                      children: [
+                        Text('~Jodi',
+                            style: AppTextStyles.labelSmall
+                                .copyWith(color: Colors.grey)),
+                        Text(approxJodi,
+                            style: AppTextStyles.bodySmall
+                                .copyWith(fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          );
+        }),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.blue.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Total Weight',
+                  style: AppTextStyles.bodyMedium
+                      .copyWith(fontWeight: FontWeight.bold)),
+              Text('${totalGrams.toStringAsFixed(2)} g',
+                  style: AppTextStyles.bodyMedium.copyWith(
+                      color: Colors.blue[900], fontWeight: FontWeight.bold)),
+            ],
+          ),
+        ),
+      ],
     );
-
-    final actionNotifier = ref.read(stageTransactionActionProvider.notifier);
-    final success = widget.isGive
-        ? await actionNotifier.giveWork(transaction)
-        : await actionNotifier.receiveWork(transaction);
-
-    if (success && mounted) {
-      ref.invalidate(manufacturingDashboardStatsProvider);
-      ref.invalidate(recentTransactionsProvider);
-      if (widget.isGive) {
-         ref.invalidate(karigarMetalBalanceProvider(worker.id));
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(
-                'Work successfully ${widget.isGive ? 'given' : 'received'}')),
-      );
-      context.pop();
-    } else if (mounted) {
-      final error = ref.read(stageTransactionActionProvider).error;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: ${error.toString()}')),
-      );
-    }
   }
 
   @override
@@ -172,7 +432,6 @@ class _StageTransactionFormScreenState
     final actionState = ref.watch(stageTransactionActionProvider);
     final designsAsync = ref.watch(designsProvider);
     final isLoading = actionState.isLoading;
-
     final isMena = _selectedWorker?.isPaidPerJodi ?? false;
 
     return Scaffold(
@@ -183,14 +442,14 @@ class _StageTransactionFormScreenState
       ),
       body: workersAsync.when(
         data: (allWorkers) {
-          final workers = widget.initialStage != null 
+          final workers = widget.initialStage != null
               ? allWorkers.where((w) => w.workerType == widget.initialStage).toList()
               : allWorkers;
 
           if (workers.isEmpty) {
             return Center(
               child: Text(widget.initialStage != null
-                  ? 'No workers available for this stage. Add workers first.'
+                  ? 'No workers available for this stage.'
                   : 'No workers available. Add workers first.'),
             );
           }
@@ -200,172 +459,193 @@ class _StageTransactionFormScreenState
             child: ListView(
               padding: const EdgeInsets.all(16.0),
               children: [
+                // ── Worker ───────────────────────────────────────────────
                 DropdownButtonFormField<WorkerModel>(
-                  initialValue: _selectedWorker,
+                  value: _selectedWorker,
                   decoration: const InputDecoration(
                     labelText: 'Select Worker',
                     border: OutlineInputBorder(),
                     prefixIcon: Icon(Icons.person),
                   ),
-                  items: workers.map((worker) {
-                    return DropdownMenuItem<WorkerModel>(
-                      value: worker,
-                      child: Text('${worker.name} (${worker.stageLabel})'),
-                    );
-                  }).toList(),
-                  onChanged: isLoading
-                      ? null
-                      : (value) {
-                          setState(() {
-                            _selectedWorker = value;
-                            _weightController.clear();
-                            _jodiController.clear();
-                            _rateController.text = value?.rate.toString() ?? '';
-                            _selectedDesign = null;
-                            _calculateApproxSets();
-                          });
-                        },
-                  validator: (v) =>
-                      v == null ? 'Please select a worker' : null,
+                  items: workers.map((w) => DropdownMenuItem(
+                        value: w,
+                        child: Text('${w.name} (${w.stageLabel})'),
+                      )).toList(),
+                  onChanged: isLoading ? null : _onWorkerChanged,
+                  validator: (v) => v == null ? 'Please select a worker' : null,
                 ),
                 const SizedBox(height: 16),
 
-                // Progressive Disclosure: Only show the rest if worker is selected
                 if (_selectedWorker != null) ...[
-                  
-                  // Net Metal Balance Info Box (Only for Give Work)
-                  if (widget.isGive) ...[
-                     Consumer(builder: (context, ref, child) {
-                        final balanceAsync = ref.watch(karigarMetalBalanceProvider(_selectedWorker!.id));
-                        return balanceAsync.when(
-                          data: (balance) {
-                             return Container(
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  color: Colors.blue.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.account_balance_wallet, color: Colors.blue),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        'Net Metal Balance: ${balance.toStringAsFixed(3)} kg',
-                                        style: AppTextStyles.bodyMedium.copyWith(color: Colors.blue[900], fontWeight: FontWeight.bold),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                          },
-                          loading: () => const Center(child: CircularProgressIndicator()),
-                          error: (err, stack) => Text('Error loading balance: $err'),
-                        );
-                     }),
-                     const SizedBox(height: 16),
-                  ],
 
-                  // Design Search (Only for Give Work and not Mena)
-                  if (widget.isGive && !isMena) ...[
-                     designsAsync.when(
-                        data: (designs) {
-                          return Autocomplete<DesignModel>(
-                            displayStringForOption: (DesignModel option) => '${option.designNumber} - ${option.nameEn}',
-                            optionsBuilder: (TextEditingValue textEditingValue) {
-                              if (textEditingValue.text.isEmpty) {
-                                return const Iterable<DesignModel>.empty();
-                              }
-                              return designs.where((DesignModel design) {
-                                return design.designNumber.toLowerCase().contains(textEditingValue.text.toLowerCase()) ||
-                                       design.nameEn.toLowerCase().contains(textEditingValue.text.toLowerCase());
-                              });
-                            },
-                            onSelected: (DesignModel selection) {
-                              setState(() {
-                                _selectedDesign = selection;
-                                _calculateApproxSets();
-                              });
-                            },
-                            fieldViewBuilder: (BuildContext context, TextEditingController textEditingController, FocusNode focusNode, VoidCallback onFieldSubmitted) {
-                              return TextFormField(
-                                controller: textEditingController,
-                                focusNode: focusNode,
-                                decoration: const InputDecoration(
-                                  labelText: 'Search Design (Number or Name)',
-                                  border: OutlineInputBorder(),
-                                  prefixIcon: Icon(Icons.search),
-                                ),
-                                validator: (value) {
-                                  if (_selectedDesign == null) {
-                                     return 'Please select a valid design from the list';
-                                  }
-                                  return null;
-                                },
-                              );
-                            },
+                  // ── Metal balance (Give only) ─────────────────────────
+                  if (widget.isGive)
+                    Consumer(builder: (context, ref, _) {
+                      final bal = ref.watch(karigarMetalBalanceProvider(_selectedWorker!.id));
+                      return bal.when(
+                        data: (b) => Container(
+                          margin: const EdgeInsets.only(bottom: 16),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: Colors.blue.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+                          ),
+                          child: Row(children: [
+                            const Icon(Icons.account_balance_wallet, color: Colors.blue),
+                            const SizedBox(width: 12),
+                            Text('Net Metal Balance: ${b.toStringAsFixed(3)} kg',
+                                style: AppTextStyles.bodyMedium.copyWith(
+                                    color: Colors.blue[900], fontWeight: FontWeight.bold)),
+                          ]),
+                        ),
+                        loading: () => const LinearProgressIndicator(),
+                        error: (e, _) => Text('Error loading balance: $e'),
+                      );
+                    }),
+
+                  // ── Active batch picker (Receive only) ───────────────
+                  if (!widget.isGive) ...[
+                    Consumer(builder: (context, ref, _) {
+                      final tasksAsync = ref.watch(activeWorkerTasksProvider(_selectedWorker!.id));
+                      return tasksAsync.when(
+                        data: (tasks) {
+                          if (tasks.isEmpty) {
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 16),
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: Colors.orange.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: Colors.orange.withValues(alpha: 0.3)),
+                              ),
+                              child: Row(children: [
+                                const Icon(Icons.warning_amber_rounded, color: Colors.orange),
+                                const SizedBox(width: 12),
+                                Expanded(child: Text('No active tasks found.',
+                                    style: AppTextStyles.bodyMedium.copyWith(color: Colors.orange[900]))),
+                              ]),
+                            );
+                          }
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: DropdownButtonFormField<StageTransactionModel>(
+                              value: _selectedTask,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Select Active Batch',
+                                border: OutlineInputBorder(),
+                                prefixIcon: Icon(Icons.layers_outlined),
+                              ),
+                              items: tasks.map((task) {
+                                final batchId = '#BTL-${task.id.substring(0, 4).toUpperCase()}';
+                                final date = DateFormat('dd MMM').format(task.transactionDate);
+                                final designInfo = task.designName != null
+                                    ? ' (${task.designNumber})'
+                                    : '';
+                                return DropdownMenuItem(
+                                  value: task,
+                                  child: Text('$batchId$designInfo — ${task.weightGiven ?? 0}g — $date'),
+                                );
+                              }).toList(),
+                              onChanged: isLoading ? null : _onTaskSelected,
+                              validator: (v) => v == null ? 'Please select an active batch' : null,
+                            ),
                           );
                         },
                         loading: () => const LinearProgressIndicator(),
-                        error: (err, stack) => Text('Failed to load designs: $err'),
-                     ),
-                     const SizedBox(height: 16),
+                        error: (e, _) => Text('Error: $e'),
+                      );
+                    }),
                   ],
 
-                  if (!isMena)
-                    TextFormField(
-                      controller: _weightController,
-                      decoration: InputDecoration(
-                        labelText: widget.isGive
-                            ? 'Weight Given (grams)'
-                            : 'Weight Received (grams)',
-                        border: const OutlineInputBorder(),
-                        prefixIcon: const Icon(Icons.monitor_weight_outlined),
+                  // ── Design search (Give only, non-mena) ───────────────
+                  if (widget.isGive && !isMena) ...[
+                    designsAsync.when(
+                      data: (designs) => Autocomplete<DesignModel>(
+                        displayStringForOption: (d) => '${d.designNumber} - ${d.nameEn}',
+                        optionsBuilder: (tv) {
+                          if (tv.text.isEmpty) return const Iterable<DesignModel>.empty();
+                          return designs.where((d) =>
+                              d.designNumber.toLowerCase().contains(tv.text.toLowerCase()) ||
+                              d.nameEn.toLowerCase().contains(tv.text.toLowerCase()));
+                        },
+                        onSelected: _onDesignSelected,
+                        fieldViewBuilder: (ctx, tec, fn, onSubmit) => TextFormField(
+                          controller: tec,
+                          focusNode: fn,
+                          decoration: const InputDecoration(
+                            labelText: 'Search Design (Number or Name)',
+                            border: OutlineInputBorder(),
+                            prefixIcon: Icon(Icons.search),
+                          ),
+                          validator: (_) =>
+                              _selectedDesign == null ? 'Please select a valid design' : null,
+                        ),
                       ),
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      validator: (v) => Validators.nonNegativeNumber(v, fieldName: 'Weight'),
-                      enabled: !isLoading,
+                      loading: () => const LinearProgressIndicator(),
+                      error: (e, _) => Text('Failed to load designs: $e'),
                     ),
-                  if (isMena)
+                    const SizedBox(height: 16),
+                  ],
+
+                  // ── Per-size weight table ─────────────────────────────
+                  if (!isMena &&
+                      (widget.isGive ? _selectedDesign != null : _selectedTask != null)) ...[
+                    _buildSizeWeightTable(isReceive: !widget.isGive),
+                    const SizedBox(height: 16),
+                  ],
+
+                  // ── Mena: Jodi (Give) ─────────────────────────────────
+                  if (isMena && widget.isGive) ...[
                     TextFormField(
                       controller: _jodiController,
-                      decoration: InputDecoration(
-                        labelText: widget.isGive
-                            ? 'Quantity Given (Jodi)'
-                            : 'Quantity Received (Jodi)',
-                        border: const OutlineInputBorder(),
-                        prefixIcon: const Icon(Icons.animation),
+                      decoration: const InputDecoration(
+                        labelText: 'Quantity Given (Jodi)',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.animation),
                       ),
                       keyboardType: TextInputType.number,
                       validator: (v) => Validators.nonNegativeNumber(v, fieldName: 'Quantity'),
-                      enabled: !isLoading,
                     ),
-                  
-                  const SizedBox(height: 16),
-                  
-                  // Rate Field (Editable)
-                  TextFormField(
-                      controller: _rateController,
-                      decoration: InputDecoration(
-                        labelText: 'Rate per ${isMena ? 'Jodi' : 'kg'} (₹)',
-                        border: const OutlineInputBorder(),
-                        prefixIcon: const Icon(Icons.currency_rupee),
+                    const SizedBox(height: 16),
+                  ],
+
+                  // ── Approx. Jodi (Receive, non-mena) ─────────────────
+                  if (!widget.isGive && !isMena) ...[
+                    TextFormField(
+                      controller: _jodiController,
+                      decoration: const InputDecoration(
+                        labelText: 'Approximate Jodi (Optional)',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.animation),
                       ),
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      validator: (v) => Validators.nonNegativeNumber(v, fieldName: 'Rate'),
-                      enabled: !isLoading,
-                  ),
+                      keyboardType: TextInputType.number,
+                    ),
+                    const SizedBox(height: 16),
+                  ],
 
+                  // ── Rate ──────────────────────────────────────────────
+                  TextFormField(
+                    controller: _rateController,
+                    decoration: InputDecoration(
+                      labelText: 'Rate per ${isMena ? 'Jodi' : 'kg'} (Rs.)',
+                      border: const OutlineInputBorder(),
+                      prefixIcon: const Icon(Icons.currency_rupee),
+                    ),
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    validator: (v) => Validators.nonNegativeNumber(v, fieldName: 'Rate'),
+                    enabled: !isLoading,
+                  ),
                   const SizedBox(height: 16),
 
-                  // Date Picker Field
+                  // ── Date ──────────────────────────────────────────────
                   InkWell(
                     onTap: () => _selectDate(context),
                     child: IgnorePointer(
                       child: TextFormField(
-                        controller: TextEditingController(text: DateFormat('dd MMM yyyy').format(_selectedDate)),
+                        controller: TextEditingController(
+                            text: DateFormat('dd MMM yyyy').format(_selectedDate)),
                         decoration: const InputDecoration(
                           labelText: 'Date',
                           border: OutlineInputBorder(),
@@ -374,8 +654,9 @@ class _StageTransactionFormScreenState
                       ),
                     ),
                   ),
-
                   const SizedBox(height: 16),
+
+                  // ── Notes ─────────────────────────────────────────────
                   TextFormField(
                     controller: _notesController,
                     decoration: const InputDecoration(
@@ -386,33 +667,9 @@ class _StageTransactionFormScreenState
                     maxLines: 2,
                     enabled: !isLoading,
                   ),
-
-                  // Approximate Sets Info (Only for Give Work)
-                  if (widget.isGive && !isMena && _selectedDesign != null && _approximateSets > 0) ...[
-                     const SizedBox(height: 16),
-                     Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.amber.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.calculate, color: Colors.amber),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                'Approximate Sets: ${_approximateSets.toStringAsFixed(1)}',
-                                style: AppTextStyles.bodyMedium.copyWith(color: Colors.amber[900], fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-
                   const SizedBox(height: 32),
+
+                  // ── Submit ────────────────────────────────────────────
                   SizedBox(
                     height: 50,
                     child: ElevatedButton(
@@ -421,8 +678,7 @@ class _StageTransactionFormScreenState
                         backgroundColor: widget.isGive ? Colors.blue : Colors.green,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                       child: isLoading
                           ? const SizedBox(
@@ -430,42 +686,15 @@ class _StageTransactionFormScreenState
                               width: 24,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                valueColor:
-                                    AlwaysStoppedAnimation<Color>(Colors.white),
-                              ),
-                            )
+                                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                              ))
                           : Text(
-                              widget.isGive
-                                  ? 'Record Given Work'
-                                  : 'Record Received Work',
+                              widget.isGive ? 'Record Given Work' : 'Record Received Work',
                               style: const TextStyle(
                                   fontSize: 16, fontWeight: FontWeight.bold),
                             ),
                     ),
                   ),
-                  if (!widget.isGive && _selectedWorker != null) ...[
-                    const SizedBox(height: 24),
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Colors.green.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.green.withValues(alpha: 0.3)),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.info_outline, color: Colors.green),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              'The payable amount will be calculated automatically based on the entered rate (₹${_rateController.text}/${isMena ? 'Jodi' : 'kg'}) and sent to the Billing section.',
-                              style: AppTextStyles.bodySmall.copyWith(color: Colors.green[800]),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
                 ],
               ],
             ),

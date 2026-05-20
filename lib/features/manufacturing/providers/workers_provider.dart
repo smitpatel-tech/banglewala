@@ -22,6 +22,12 @@ final workersProvider = FutureProvider<List<WorkerModel>>((ref) async {
   return repository.fetchWorkers(activeOnly: true);
 });
 
+/// Fetches a single worker by ID.
+final workerProvider = FutureProvider.family<WorkerModel?, String>((ref, id) async {
+  final repository = ref.watch(workersRepositoryProvider);
+  return repository.fetchWorkerById(id);
+});
+
 /// Fetches workers filtered by a specific stage.
 final workersByStageProvider =
     FutureProvider.family<List<WorkerModel>, String>((ref, stage) async {

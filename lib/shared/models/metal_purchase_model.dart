@@ -1,30 +1,42 @@
-/// MetalPurchaseModel — mirrors the `metal_purchases` table.
+/// MetalPurchaseModel — mirrors the `metal_purchases` table in Supabase.
+///
+/// DB columns:
+///   id, date (DATE), supplier_name, metal_type, weight_kg, rate_per_kg,
+///   total_cost (generated), bill_number, notes, created_by, created_at, updated_at
 class MetalPurchaseModel {
   final String id;
-  final String metalType; // 'silver' | 'gold' | 'brass' | 'other'
+  final DateTime date;
+  final String supplierName;
+  final String metalType; // e.g. 'silver' | 'gold' | 'brass' | 'other'
   final double weightKg;
-  final double pricePerKg;
-  final double totalAmount;
-  final String? supplierName;
-  final String? invoiceNumber;
+  final double availableWeightKg;
+  final double ratePerKg;
+  final double? totalCost; // GENERATED column — read-only
+  final String? billNumber;
   final String? notes;
   final String? createdBy;
-  final DateTime purchaseDate;
   final DateTime createdAt;
 
   const MetalPurchaseModel({
     required this.id,
+    required this.date,
+    required this.supplierName,
     required this.metalType,
     required this.weightKg,
-    required this.pricePerKg,
-    required this.totalAmount,
-    this.supplierName,
-    this.invoiceNumber,
+    required this.availableWeightKg,
+    required this.ratePerKg,
+    this.totalCost,
+    this.billNumber,
     this.notes,
     this.createdBy,
-    required this.purchaseDate,
     required this.createdAt,
   });
+
+  // ---------------------------------------------------------------------------
+  // Helpers
+  // ---------------------------------------------------------------------------
+
+  double get computedTotal => totalCost ?? weightKg * ratePerKg;
 
   String get metalLabel {
     switch (metalType) {
@@ -35,35 +47,45 @@ class MetalPurchaseModel {
       case 'brass':
         return 'Brass';
       default:
-        return metalType;
+        return metalType[0].toUpperCase() + metalType.substring(1);
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // Serialization
+  // ---------------------------------------------------------------------------
 
   factory MetalPurchaseModel.fromMap(Map<String, dynamic> map) {
     return MetalPurchaseModel(
       id: map['id'] as String,
+      date: DateTime.parse(map['date'] as String),
+      supplierName: map['supplier_name'] as String? ?? '',
       metalType: map['metal_type'] as String,
       weightKg: (map['weight_kg'] as num).toDouble(),
-      pricePerKg: (map['price_per_kg'] as num).toDouble(),
-      totalAmount: (map['total_amount'] as num).toDouble(),
-      supplierName: map['supplier_name'] as String?,
-      invoiceNumber: map['invoice_number'] as String?,
+      availableWeightKg: map['available_weight_kg'] != null 
+          ? (map['available_weight_kg'] as num).toDouble() 
+          : (map['weight_kg'] as num).toDouble(),
+      ratePerKg: (map['rate_per_kg'] as num).toDouble(),
+      totalCost: map['total_cost'] != null
+          ? (map['total_cost'] as num).toDouble()
+          : null,
+      billNumber: map['bill_number'] as String?,
       notes: map['notes'] as String?,
       createdBy: map['created_by'] as String?,
-      purchaseDate: DateTime.parse(map['purchase_date'] as String),
-      createdAt: DateTime.parse(map['created_at'] as String),
+      createdAt: DateTime.parse(
+          map['created_at'] as String? ?? DateTime.now().toIso8601String()),
     );
   }
 
+  /// Map for INSERT — omit generated columns.
   Map<String, dynamic> toInsertMap() => {
+        'date': date.toIso8601String().substring(0, 10), // DATE format
+        'supplier_name': supplierName,
         'metal_type': metalType,
         'weight_kg': weightKg,
-        'price_per_kg': pricePerKg,
-        'total_amount': totalAmount,
-        'supplier_name': supplierName,
-        'invoice_number': invoiceNumber,
-        'notes': notes,
-        'created_by': createdBy,
-        'purchase_date': purchaseDate.toIso8601String(),
+        'rate_per_kg': ratePerKg,
+        if (billNumber != null) 'bill_number': billNumber,
+        if (notes != null && notes!.isNotEmpty) 'notes': notes,
+        if (createdBy != null) 'created_by': createdBy,
       };
 }

@@ -93,7 +93,34 @@ class DesignsRepository {
         .limit(1);
     return (response as List).isNotEmpty;
   }
+
+  /// Updates an existing design and refreshes the cache.
+  Future<DesignModel> updateDesign(String id, Map<String, dynamic> data) async {
+    final response = await _supabase
+        .from('designs')
+        .update(data)
+        .eq('id', id)
+        .select()
+        .single();
+
+    final updated = DesignModel.fromJson(response);
+
+    // Refresh full cache
+    final existing = await getCachedDesigns();
+    final idx = existing.indexWhere((d) => d.id == id);
+    if (idx != -1) {
+      existing[idx] = updated;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _cacheKey,
+      jsonEncode(existing.map((d) => d.toJson()).toList()),
+    );
+
+    return updated;
+  }
 }
+
 
 // ── Notifier (Riverpod 3.x) ──────────────────────────────────────────────────
 
@@ -136,5 +163,12 @@ class DesignsNotifier extends AsyncNotifier<List<DesignModel>> {
     final newDesign = await _repo.addDesign(data);
     final current = state.value ?? [];
     state = AsyncData([newDesign, ...current]);
+  }
+
+  /// Updates an existing design and refreshes state.
+  Future<void> updateDesign(String id, Map<String, dynamic> data) async {
+    final updated = await _repo.updateDesign(id, data);
+    final current = state.value ?? [];
+    state = AsyncData(current.map((d) => d.id == id ? updated : d).toList());
   }
 }

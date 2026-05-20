@@ -363,7 +363,10 @@ CREATE POLICY "Enable update" ON box_stock FOR UPDATE TO authenticated USING (tr
 CREATE POLICY "Enable delete for owner" ON box_stock FOR DELETE TO authenticated USING (get_user_role() = 'owner');
 
 -- 5. Owner Only Tables
-CREATE POLICY "Owner full access" ON metal_purchases FOR ALL TO authenticated USING (get_user_role() = 'owner');
+CREATE POLICY "Enable read for all authenticated users" ON metal_purchases FOR SELECT TO authenticated USING (true);
+CREATE POLICY "Enable insert for all authenticated users" ON metal_purchases FOR INSERT TO authenticated WITH CHECK (true);
+CREATE POLICY "Enable update for all authenticated users" ON metal_purchases FOR UPDATE TO authenticated USING (true);
+CREATE POLICY "Enable delete for owner only" ON metal_purchases FOR DELETE TO authenticated USING (get_user_role() = 'owner');
 CREATE POLICY "Owner full access" ON invoices FOR ALL TO authenticated USING (get_user_role() = 'owner');
 CREATE POLICY "Owner full access" ON invoice_items FOR ALL TO authenticated USING (get_user_role() = 'owner');
 CREATE POLICY "Owner full access" ON payments FOR ALL TO authenticated USING (get_user_role() = 'owner');
@@ -394,3 +397,24 @@ CREATE POLICY "Public read access for design-photos" ON storage.objects FOR SELE
 CREATE POLICY "Authenticated users can upload to design-photos" ON storage.objects FOR INSERT TO authenticated WITH CHECK (bucket_id = 'design-photos');
 CREATE POLICY "Owner can update design-photos" ON storage.objects FOR UPDATE TO authenticated USING (bucket_id = 'design-photos' AND get_user_role() = 'owner');
 CREATE POLICY "Owner can delete design-photos" ON storage.objects FOR DELETE TO authenticated USING (bucket_id = 'design-photos' AND get_user_role() = 'owner');
+
+-- RPC Functions
+CREATE OR REPLACE FUNCTION get_karigar_metal_balance(p_worker_id UUID)
+RETURNS NUMERIC AS $$
+DECLARE
+  v_total_issued NUMERIC(10,3);
+  v_total_returned NUMERIC(10,3);
+BEGIN
+  -- Get total metal issued
+  SELECT COALESCE(SUM(weight_kg), 0) INTO v_total_issued
+  FROM karigar_metal_given
+  WHERE worker_id = p_worker_id;
+
+  -- Get total metal returned (received + rejection + scrap)
+  SELECT COALESCE(SUM(COALESCE(weight_received_kg, 0) + COALESCE(rejection_weight_kg, 0) + COALESCE(scrap_weight_kg, 0)), 0) INTO v_total_returned
+  FROM stage_transactions
+  WHERE worker_id = p_worker_id AND stage = 'raw_bangles';
+
+  RETURN v_total_issued - v_total_returned;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;

@@ -9,6 +9,7 @@ import '../../../shared/models/stage_transaction_model.dart';
 import '../../../shared/widgets/empty_state_widget.dart';
 import '../../../shared/widgets/loading_widget.dart';
 import '../providers/stage_transaction_provider.dart';
+import '../providers/metal_management_provider.dart';
 
 class BanglesSubScreen extends ConsumerWidget {
   const BanglesSubScreen({super.key});
@@ -17,119 +18,336 @@ class BanglesSubScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final transactionsAsync = ref.watch(rawBanglesTransactionsProvider);
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
-      appBar: AppBar(
-        title: const Text(
-          'Bangles',
-          style: TextStyle(
-            color: Colors.black87,
-            fontWeight: FontWeight.w700,
-            fontSize: 24,
-            letterSpacing: -0.5,
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        backgroundColor: const Color(0xFFF8F9FA),
+        appBar: AppBar(
+          title: const Text(
+            'Bangles',
+            style: TextStyle(
+              color: Colors.black87,
+              fontWeight: FontWeight.w700,
+              fontSize: 24,
+              letterSpacing: -0.5,
+            ),
+          ),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          centerTitle: false,
+          bottom: const TabBar(
+            labelColor: AppColors.primary,
+            unselectedLabelColor: AppColors.textSecondary,
+            indicatorColor: AppColors.primary,
+            tabs: [
+              Tab(text: 'Active'),
+              Tab(text: 'Completed'),
+              Tab(text: 'Cancelled'),
+            ],
           ),
         ),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        centerTitle: false,
-      ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(rawBanglesTransactionsProvider);
-        },
-        child: transactionsAsync.when(
-          data: (transactions) {
-            final activeBatches = transactions.where((tx) => tx.isGive).toList();
+        body: RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(rawBanglesTransactionsProvider);
+          },
+          child: transactionsAsync.when(
+            data: (transactions) {
+              // Active is where weight_received is null, or status == active
+              final activeBatches = transactions.where((tx) => tx.isActive).toList();
+              final completedBatches = transactions.where((tx) => tx.isCompleted).toList();
+              final cancelledBatches = transactions.where((tx) => tx.isCancelled).toList();
 
-            if (activeBatches.isEmpty) {
-              return ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                children: const [
-                  SizedBox(height: 100),
-                  EmptyStateWidget(
-                    icon: Icons.list_alt_rounded,
-                    title: 'No Active Batches',
-                    subtitle: 'Give work to a karigar to see active batches here.',
-                  ),
+              return TabBarView(
+                children: [
+                  _buildTabList(activeBatches, 'No Active Batches', 'Give work to a karigar to see active batches here.'),
+                  _buildTabList(completedBatches, 'No Completed Batches', 'Receive work to see completed batches here.'),
+                  _buildTabList(cancelledBatches, 'No Cancelled Batches', 'Cancelled work will appear here.'),
                 ],
               );
-            }
-
-            return ListView.separated(
-              padding: const EdgeInsets.all(16.0),
-              itemCount: activeBatches.length,
-              separatorBuilder: (context, index) => const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                return _BatchCard(transaction: activeBatches[index]);
-              },
-            );
-          },
-          loading: () => const ShimmerLoading(itemCount: 5),
-          error: (e, _) => Center(child: Text('Error: $e')),
-        ),
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Container(
-          padding: const EdgeInsets.all(16.0),
-          decoration: const BoxDecoration(
-            color: AppColors.surface,
-            border: Border(top: BorderSide(color: AppColors.border)),
+            },
+            loading: () => const ShimmerLoading(itemCount: 5),
+            error: (e, _) => Center(child: Text('Error: $e')),
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    context.push('/manufacturing/receive-work',
-                        extra: {'stage': 'raw_bangles'});
-                  },
-                  icon: const Icon(Icons.download_rounded),
-                  label: const Text('Receive Work'),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    foregroundColor: AppColors.textPrimary,
-                    side: const BorderSide(color: AppColors.border),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8)),
+        ),
+        bottomNavigationBar: SafeArea(
+          child: Container(
+            padding: const EdgeInsets.all(16.0),
+            decoration: const BoxDecoration(
+              color: AppColors.surface,
+              border: Border(top: BorderSide(color: AppColors.border)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      context.push('/manufacturing/receive-work',
+                          extra: {'stage': 'raw_bangles'});
+                    },
+                    icon: const Icon(Icons.download_rounded),
+                    label: const Text('Receive Work'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      foregroundColor: AppColors.textPrimary,
+                      side: const BorderSide(color: AppColors.border),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8)),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () {
-                    context.push('/manufacturing/give-work',
-                        extra: {'stage': 'raw_bangles'});
-                  },
-                  icon: const Icon(Icons.upload_rounded),
-                  label: const Text('Give Work'),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    backgroundColor: const Color(0xFF0D9488),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      context.push('/manufacturing/give-work',
+                          extra: {'stage': 'raw_bangles'});
+                    },
+                    icon: const Icon(Icons.upload_rounded),
+                    label: const Text('Give Work'),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      backgroundColor: const Color(0xFF0D9488),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8)),
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+
+  Widget _buildTabList(List<StageTransactionModel> list, String emptyTitle, String emptySub) {
+    if (list.isEmpty) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          const SizedBox(height: 100),
+          EmptyStateWidget(
+            icon: Icons.list_alt_rounded,
+            title: emptyTitle,
+            subtitle: emptySub,
+          ),
+        ],
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.all(16.0),
+      itemCount: list.length,
+      separatorBuilder: (context, index) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        return _BatchCard(transaction: list[index]);
+      },
+    );
+  }
 }
 
-class _BatchCard extends StatelessWidget {
+class _BatchCard extends ConsumerWidget {
   final StageTransactionModel transaction;
 
   const _BatchCard({required this.transaction});
 
+  void _showImageDialog(BuildContext context, String imageUrl) {
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(16),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            InteractiveViewer(
+              panEnabled: true,
+              minScale: 0.5,
+              maxScale: 4,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.network(
+                  imageUrl,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const Center(
+                    child: Icon(Icons.broken_image, size: 64, color: Colors.white),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 16,
+              right: 16,
+              child: IconButton(
+                icon: const Icon(Icons.close, color: Colors.white, size: 32),
+                onPressed: () => Navigator.pop(ctx),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final dateStr =
         DateFormat('dd MMM yyyy').format(transaction.transactionDate);
     final batchId = '#BTL-${transaction.id.substring(0, 4).toUpperCase()}';
+    
+    final isLoading = ref.watch(metalManagementActionProvider).isLoading;
 
+    Color statusColor;
+    String statusText;
+    if (transaction.isActive) {
+      statusColor = AppColors.stageRaw;
+      statusText = 'IN PROGRESS';
+    } else if (transaction.isCompleted) {
+      statusColor = Colors.green;
+      statusText = 'COMPLETED';
+    } else {
+      statusColor = Colors.red;
+      statusText = 'CANCELLED';
+    }
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => _showDetailSheet(context, batchId, dateStr),
+      child: _buildCard(context, ref, batchId, dateStr, statusColor, statusText, isLoading),
+    );
+  }
+
+  void _showDetailSheet(BuildContext context, String batchId, String dateStr) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        maxChildSize: 0.9,
+        builder: (_, scrollCtrl) => ListView(
+          controller: scrollCtrl,
+          padding: const EdgeInsets.all(20),
+          children: [
+            Center(
+              child: Container(
+                width: 40, height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: Colors.grey[300],
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            // Design photo
+            if (transaction.designImage != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.network(
+                  transaction.designImage!,
+                  height: 160,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              ),
+            const SizedBox(height: 16),
+            // Batch & design info
+            Text(batchId,
+                style: const TextStyle(
+                    fontFamily: 'Courier', fontWeight: FontWeight.bold, fontSize: 18)),
+            if (transaction.designName != null || transaction.designNumber != null)
+              Text(
+                '${transaction.designNumber ?? ''} - ${transaction.designName ?? ''}',
+                style: AppTextStyles.bodyMedium
+                    .copyWith(color: AppColors.textSecondary),
+              ),
+            const SizedBox(height: 4),
+            Text('Karigar: ${transaction.workerName ?? '-'}',
+                style: AppTextStyles.bodyMedium),
+            Text('Date Given: $dateStr', style: AppTextStyles.bodySmall),
+            if (transaction.receiveDate != null)
+              Text(
+                  'Date Received: ${DateFormat('dd MMM yyyy').format(transaction.receiveDate!)}',
+                  style: AppTextStyles.bodySmall),
+            const SizedBox(height: 16),
+            const Divider(),
+            const SizedBox(height: 8),
+            // Per-size weight table
+            if (transaction.sizeWeightsGiven.isNotEmpty) ...[
+              Text('Per-Size Weight Breakdown',
+                  style: AppTextStyles.titleMedium),
+              const SizedBox(height: 8),
+              Table(
+                border: TableBorder.all(color: Colors.grey[300]!, borderRadius: BorderRadius.circular(6)),
+                columnWidths: const {
+                  0: FlexColumnWidth(1),
+                  1: FlexColumnWidth(2),
+                  2: FlexColumnWidth(2),
+                },
+                children: [
+                  TableRow(
+                    decoration: BoxDecoration(color: Colors.grey[100]),
+                    children: const [
+                      Padding(padding: EdgeInsets.all(8), child: Text('Size', style: TextStyle(fontWeight: FontWeight.bold))),
+                      Padding(padding: EdgeInsets.all(8), child: Text('Given (g)', style: TextStyle(fontWeight: FontWeight.bold))),
+                      Padding(padding: EdgeInsets.all(8), child: Text('Received (g)', style: TextStyle(fontWeight: FontWeight.bold))),
+                    ],
+                  ),
+                  ...transaction.sizeWeightsGiven.keys.map((size) {
+                    final given = transaction.sizeWeightsGiven[size] ?? 0;
+                    final received = transaction.sizeWeightsReceived[size];
+                    return TableRow(children: [
+                      Padding(padding: const EdgeInsets.all(8), child: Text(size, style: const TextStyle(fontWeight: FontWeight.w600))),
+                      Padding(padding: const EdgeInsets.all(8), child: Text('${given.toStringAsFixed(2)}g')),
+                      Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(received != null ? '${received.toStringAsFixed(2)}g' : '-',
+                              style: TextStyle(color: received != null ? Colors.green[700] : Colors.grey))),
+                    ]);
+                  }),
+                ],
+              ),
+              const SizedBox(height: 8),
+            ],
+            // Totals row
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                  color: Colors.blue.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(8)),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  Column(children: [
+                    const Text('Total Given', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                    Text('${((transaction.weightGiven ?? 0) / 1000).toStringAsFixed(3)} kg',
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                  ]),
+                  if (transaction.isCompleted)
+                    Column(children: [
+                      const Text('Total Received', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                      Text('${((transaction.weightReceived ?? 0) / 1000).toStringAsFixed(3)} kg',
+                          style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
+                    ]),
+                  if (transaction.rate != null)
+                    Column(children: [
+                      const Text('Rate', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                      Text('Rs. ${transaction.rate!.toStringAsFixed(0)}/kg',
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
+                    ]),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCard(BuildContext context, WidgetRef ref, String batchId,
+      String dateStr, Color statusColor, String statusText, bool isLoading) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -141,42 +359,150 @@ class _BatchCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                batchId,
-                style: const TextStyle(
-                  fontFamily: 'Courier',
-                  fontWeight: FontWeight.w600,
-                  fontSize: 16,
-                  letterSpacing: 0.5,
-                ),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.stageRaw.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: const Text(
-                  'IN PROGRESS',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.stageRaw,
-                    letterSpacing: 0.5,
+              // Design Image Thumbnail
+              if (transaction.designImage != null)
+                GestureDetector(
+                  onTap: () => _showImageDialog(context, transaction.designImage!),
+                  child: Container(
+                    width: 60,
+                    height: 60,
+                    margin: const EdgeInsets.only(right: 12),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.border),
+                      image: DecorationImage(
+                        image: NetworkImage(transaction.designImage!),
+                        fit: BoxFit.cover,
+                      ),
+                    ),
                   ),
+                )
+              else
+                Container(
+                  width: 60,
+                  height: 60,
+                  margin: const EdgeInsets.only(right: 12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    color: Colors.grey.shade100,
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: const Icon(Icons.image_not_supported, color: Colors.grey),
+                ),
+                
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          batchId,
+                          style: const TextStyle(
+                            fontFamily: 'Courier',
+                            fontWeight: FontWeight.w600,
+                            fontSize: 16,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                        Container(
+                          padding:
+                              const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: statusColor.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            statusText,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: statusColor,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    if (transaction.designName != null || transaction.designNumber != null)
+                      Text(
+                        '${transaction.designNumber ?? ''} - ${transaction.designName ?? ''}'.trim(),
+                        style: AppTextStyles.bodyMedium.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ],
           ),
+          
+          if (transaction.isActive) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: InkWell(
+                onTap: isLoading ? null : () async {
+                  final confirm = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Cancel Task?'),
+                      content: const Text('Are you sure you want to cancel this task? The metal will be returned to the Karigar\'s available balance.'),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, true), 
+                          child: const Text('Yes, Cancel', style: TextStyle(color: Colors.red)),
+                        ),
+                      ],
+                    ),
+                  );
+
+                  if (confirm == true) {
+                    final success = await ref.read(metalManagementActionProvider.notifier)
+                        .cancelGiveWork(transaction.id, transaction.workerId);
+                    
+                    if (success && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Task cancelled. Metal returned to balance.')),
+                      );
+                    }
+                  }
+                },
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.cancel_outlined, color: Colors.redAccent, size: 16),
+                    SizedBox(width: 4),
+                    Text('Cancel Task', style: TextStyle(color: Colors.redAccent, fontSize: 12, fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           Row(
             children: [
-              _buildDataPoint('Weight', '${transaction.weightGiven ?? 0}g'),
-              const SizedBox(width: 32),
-              _buildDataPoint('Jodis', '${transaction.jodiGiven ?? 0} pairs'),
+              Expanded(
+                child: _buildDataPoint('Weight Given', 
+                  '${NumberFormat("#,##0.###").format((transaction.weightGiven ?? 0) / 1000)}kg'),
+              ),
+              if (transaction.isCompleted)
+                Expanded(
+                  child: _buildDataPoint('Weight Rcvd', 
+                    '${NumberFormat("#,##0.###").format((transaction.weightReceived ?? 0) / 1000)}kg'),
+                ),
+              Expanded(
+                child: _buildDataPoint(
+                  transaction.isCompleted ? 'Jodis Rcvd' : 'Jodis Given', 
+                  '${transaction.isCompleted ? transaction.jodiReceived ?? 0 : transaction.jodiGiven ?? 0} pairs'
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 16),
@@ -225,14 +551,20 @@ class _BatchCard extends StatelessWidget {
           style: AppTextStyles.labelSmall.copyWith(
             color: AppColors.textSecondary,
             letterSpacing: 0.5,
+            fontSize: 10,
           ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
         const SizedBox(height: 4),
         Text(
           value,
-          style: AppTextStyles.headlineSmall.copyWith(
-            fontWeight: FontWeight.w600,
+          style: AppTextStyles.titleMedium.copyWith(
+            fontWeight: FontWeight.w700,
+            fontSize: 16,
           ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
       ],
     );
