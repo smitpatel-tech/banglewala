@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../providers/metal_management_provider.dart';
 import '../providers/workers_provider.dart';
+import 'issue_metal_screen.dart';
 
 class MetalLedgerScreen extends ConsumerStatefulWidget {
   const MetalLedgerScreen({super.key});
@@ -17,19 +18,40 @@ class _MetalLedgerScreenState extends ConsumerState<MetalLedgerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final workersAsync = ref.watch(workersProvider);
+    final workersAsync = ref.watch(workersByStageProvider('raw_bangles'));
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
-      appBar: AppBar(
-        title: const Text(
-          'Metal Ledger',
-          style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold),
-        ),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.black87),
-      ),
+      // AppBar removed since it's now handled by the parent TabBarView
+      floatingActionButton: _selectedWorkerId == null
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () {
+                showModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                  builder: (context) => DraggableScrollableSheet(
+                    initialChildSize: 0.85,
+                    maxChildSize: 0.95,
+                    minChildSize: 0.5,
+                    builder: (_, scrollController) => Container(
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                        child: IssueMetalScreen(initialWorkerId: _selectedWorkerId),
+                      ),
+                    ),
+                  ),
+                );
+              },
+              backgroundColor: Colors.blue.shade700,
+              icon: const Icon(Icons.add, color: Colors.white),
+              label: const Text('Issue Metal', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -41,9 +63,6 @@ class _MetalLedgerScreenState extends ConsumerState<MetalLedgerScreen> {
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => Text('Error loading workers: $e'),
                 data: (workers) {
-                  final rawBanglesWorkers = workers
-                      .where((w) => w.workerType == 'raw_bangles' && w.isActive)
-                      .toList();
                   return Container(
                     decoration: BoxDecoration(
                       color: Colors.white,
@@ -62,7 +81,7 @@ class _MetalLedgerScreenState extends ConsumerState<MetalLedgerScreen> {
                         isExpanded: true,
                         hint: const Text('Select Karigar'),
                         value: _selectedWorkerId,
-                        items: rawBanglesWorkers.map((w) {
+                        items: workers.map((w) {
                           return DropdownMenuItem(value: w.id, child: Text(w.name));
                         }).toList(),
                         onChanged: (val) {
@@ -124,37 +143,38 @@ class _MetalLedgerScreenState extends ConsumerState<MetalLedgerScreen> {
     final balanceAsync = ref.watch(karigarMetalBalanceProvider(workerId));
 
     return Container(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [Colors.purple.shade700, Colors.deepPurple.shade900],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
             color: Colors.purple.withValues(alpha: 0.3),
-            blurRadius: 15,
-            offset: const Offset(0, 8),
+            blurRadius: 8,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: Column(
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           const Text(
-            'Current Metal Balance',
-            style: TextStyle(color: Colors.white70, fontSize: 16),
+            'Current Balance',
+            style: TextStyle(color: Colors.white70, fontSize: 16, fontWeight: FontWeight.w600),
           ),
-          const SizedBox(height: 8),
           balanceAsync.when(
-            loading: () => const CircularProgressIndicator(color: Colors.white),
+            loading: () => const SizedBox(
+                width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)),
             error: (e, _) => const Text('Error', style: TextStyle(color: Colors.redAccent)),
             data: (balance) => Text(
               '${balance.toStringAsFixed(3)} kg',
               style: const TextStyle(
                 color: Colors.white,
-                fontSize: 32,
+                fontSize: 24,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -173,7 +193,7 @@ class _MetalLedgerScreenState extends ConsumerState<MetalLedgerScreen> {
       data: (ledger) {
         if (ledger.isEmpty) {
           return const Center(
-            child: Text('No metal issued to this karigar yet.', style: TextStyle(color: Colors.grey)),
+            child: Text('No transactions yet.', style: TextStyle(color: Colors.grey)),
           );
         }
 
@@ -182,6 +202,8 @@ class _MetalLedgerScreenState extends ConsumerState<MetalLedgerScreen> {
           itemCount: ledger.length,
           itemBuilder: (context, index) {
             final entry = ledger[index];
+            final isCredit = entry.isCredit;
+            
             return Card(
               margin: const EdgeInsets.only(bottom: 12),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -192,20 +214,39 @@ class _MetalLedgerScreenState extends ConsumerState<MetalLedgerScreen> {
                 leading: Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.green.shade50,
+                    color: isCredit ? Colors.green.shade50 : Colors.red.shade50,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(Icons.arrow_downward_rounded, color: Colors.green.shade700),
+                  child: Icon(
+                    isCredit ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded,
+                    color: isCredit ? Colors.green.shade700 : Colors.red.shade700,
+                  ),
                 ),
-                title: Text(
-                  'Issued ${entry.weightKg.toStringAsFixed(3)} kg',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                title: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        entry.description,
+                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Text(
+                      '${isCredit ? '+' : '-'}${entry.weightKg.toStringAsFixed(3)} kg',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                        color: isCredit ? Colors.green.shade700 : Colors.red.shade700,
+                      ),
+                    ),
+                  ],
                 ),
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 4),
-                    Text(DateFormat('dd MMM yyyy').format(entry.date)),
+                    Text(DateFormat('dd MMM yyyy, hh:mm a').format(entry.date)),
                     if (entry.notes != null)
                       Text(entry.notes!, style: const TextStyle(color: Colors.black54, fontSize: 12)),
                   ],

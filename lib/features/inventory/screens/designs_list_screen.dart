@@ -5,6 +5,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../repositories/designs_repository.dart';
 import '../../../shared/models/design_model.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 class DesignsListScreen extends ConsumerWidget {
   const DesignsListScreen({super.key});
@@ -103,7 +104,21 @@ class _DesignCard extends StatelessWidget {
         children: [
           Expanded(
             child: design.photoUrl != null && design.photoUrl!.isNotEmpty
-                ? Image.network(design.photoUrl!, fit: BoxFit.cover)
+                ? CachedNetworkImage(
+                    imageUrl: design.photoUrl!,
+                    fit: BoxFit.cover,
+                    placeholder: (context, url) => Container(
+                      color: AppColors.surfaceVariant,
+                      child: const Center(child: CircularProgressIndicator()),
+                    ),
+                    errorWidget: (context, url, error) => Container(
+                      color: AppColors.surfaceVariant,
+                      child: Center(
+                        child: Icon(Icons.image_not_supported,
+                            color: AppColors.onSurfaceVariant, size: 36),
+                      ),
+                    ),
+                  )
                 : Container(
                     color: AppColors.surfaceVariant,
                     child: Center(

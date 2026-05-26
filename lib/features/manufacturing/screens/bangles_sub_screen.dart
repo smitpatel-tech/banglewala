@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
+import '../repositories/stage_transaction_repository.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
@@ -20,56 +23,63 @@ class BanglesSubScreen extends ConsumerWidget {
 
     return DefaultTabController(
       length: 3,
-      child: Scaffold(
-        backgroundColor: const Color(0xFFF8F9FA),
-        appBar: AppBar(
-          title: const Text(
-            'Bangles',
-            style: TextStyle(
-              color: Colors.black87,
-              fontWeight: FontWeight.w700,
-              fontSize: 24,
-              letterSpacing: -0.5,
+      child: Column(
+        children: [
+          Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(bottom: BorderSide(color: AppColors.border)),
+            ),
+            child: const TabBar(
+              labelColor: AppColors.primary,
+              unselectedLabelColor: AppColors.textSecondary,
+              indicatorColor: AppColors.primary,
+              indicatorWeight: 3,
+              labelStyle: TextStyle(
+                  fontWeight: FontWeight.w600, fontSize: 12),
+              unselectedLabelStyle:
+                  TextStyle(fontWeight: FontWeight.w500, fontSize: 12),
+              tabs: [
+                Tab(text: 'Active'),
+                Tab(text: 'Completed'),
+                Tab(text: 'Cancelled'),
+              ],
             ),
           ),
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          centerTitle: false,
-          bottom: const TabBar(
-            labelColor: AppColors.primary,
-            unselectedLabelColor: AppColors.textSecondary,
-            indicatorColor: AppColors.primary,
-            tabs: [
-              Tab(text: 'Active'),
-              Tab(text: 'Completed'),
-              Tab(text: 'Cancelled'),
-            ],
-          ),
+          Expanded(
+            child: TabBarView(
+          children: [
+            // Active Tab
+            RefreshIndicator(
+              onRefresh: () async => ref.invalidate(rawBanglesTransactionsProvider),
+              child: transactionsAsync.when(
+                data: (transactions) => _buildTabList(
+                  transactions.where((tx) => tx.isActive).toList(),
+                  'No Active Batches',
+                  'Give work to a karigar to see active batches here.',
+                ),
+                loading: () => const ShimmerLoading(itemCount: 5),
+                error: (e, _) => Center(child: Text('Error: $e')),
+              ),
+            ),
+            // Completed Tab
+            const _PaginatedBatchList(
+              stage: 'raw_bangles',
+              status: 'completed',
+              emptyTitle: 'No Completed Batches',
+              emptySub: 'Receive work to see completed batches here.',
+            ),
+            // Cancelled Tab
+            const _PaginatedBatchList(
+              stage: 'raw_bangles',
+              status: 'cancelled',
+              emptyTitle: 'No Cancelled Batches',
+              emptySub: 'Cancelled work will appear here.',
+            ),
+          ],
         ),
-        body: RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(rawBanglesTransactionsProvider);
-          },
-          child: transactionsAsync.when(
-            data: (transactions) {
-              // Active is where weight_received is null, or status == active
-              final activeBatches = transactions.where((tx) => tx.isActive).toList();
-              final completedBatches = transactions.where((tx) => tx.isCompleted).toList();
-              final cancelledBatches = transactions.where((tx) => tx.isCancelled).toList();
-
-              return TabBarView(
-                children: [
-                  _buildTabList(activeBatches, 'No Active Batches', 'Give work to a karigar to see active batches here.'),
-                  _buildTabList(completedBatches, 'No Completed Batches', 'Receive work to see completed batches here.'),
-                  _buildTabList(cancelledBatches, 'No Cancelled Batches', 'Cancelled work will appear here.'),
-                ],
-              );
-            },
-            loading: () => const ShimmerLoading(itemCount: 5),
-            error: (e, _) => Center(child: Text('Error: $e')),
-          ),
         ),
-        bottomNavigationBar: SafeArea(
+        SafeArea(
           child: Container(
             padding: const EdgeInsets.all(16.0),
             decoration: const BoxDecoration(
@@ -116,6 +126,7 @@ class BanglesSubScreen extends ConsumerWidget {
             ),
           ),
         ),
+        ],
       ),
     );
   }
@@ -165,10 +176,13 @@ class _BatchCard extends ConsumerWidget {
               maxScale: 4,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.network(
-                  imageUrl,
+                child: CachedNetworkImage(
+                  imageUrl: imageUrl,
                   fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => const Center(
+                  placeholder: (context, url) => const Center(
+                    child: CircularProgressIndicator(color: Colors.white),
+                  ),
+                  errorWidget: (context, url, error) => const Center(
                     child: Icon(Icons.broken_image, size: 64, color: Colors.white),
                   ),
                 ),
@@ -244,12 +258,17 @@ class _BatchCard extends ConsumerWidget {
             if (transaction.designImage != null)
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.network(
-                  transaction.designImage!,
+                child: CachedNetworkImage(
+                  imageUrl: transaction.designImage!,
                   height: 160,
                   width: double.infinity,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  placeholder: (context, url) => Container(
+                    height: 160,
+                    color: Colors.grey[200],
+                    child: const Center(child: CircularProgressIndicator()),
+                  ),
+                  errorWidget: (context, url, error) => const SizedBox.shrink(),
                 ),
               ),
             const SizedBox(height: 16),
@@ -282,29 +301,40 @@ class _BatchCard extends ConsumerWidget {
               Table(
                 border: TableBorder.all(color: Colors.grey[300]!, borderRadius: BorderRadius.circular(6)),
                 columnWidths: const {
-                  0: FlexColumnWidth(1),
-                  1: FlexColumnWidth(2),
-                  2: FlexColumnWidth(2),
+                  0: FlexColumnWidth(1.2),
+                  1: FlexColumnWidth(1.5),
+                  2: FlexColumnWidth(1.5),
+                  3: FlexColumnWidth(1),
+                  4: FlexColumnWidth(1),
                 },
                 children: [
                   TableRow(
                     decoration: BoxDecoration(color: Colors.grey[100]),
                     children: const [
-                      Padding(padding: EdgeInsets.all(8), child: Text('Size', style: TextStyle(fontWeight: FontWeight.bold))),
-                      Padding(padding: EdgeInsets.all(8), child: Text('Given (g)', style: TextStyle(fontWeight: FontWeight.bold))),
-                      Padding(padding: EdgeInsets.all(8), child: Text('Received (g)', style: TextStyle(fontWeight: FontWeight.bold))),
+                      Padding(padding: EdgeInsets.all(8), child: Text('Size', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+                      Padding(padding: EdgeInsets.all(8), child: Text('Given (g)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+                      Padding(padding: EdgeInsets.all(8), child: Text('Rcvd (g)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+                      Padding(padding: EdgeInsets.all(8), child: Text('J. Giv', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+                      Padding(padding: EdgeInsets.all(8), child: Text('J. Rcv', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
                     ],
                   ),
                   ...transaction.sizeWeightsGiven.keys.map((size) {
                     final given = transaction.sizeWeightsGiven[size] ?? 0;
                     final received = transaction.sizeWeightsReceived[size];
+                    final jodiGiv = transaction.sizeJodiGiven[size] ?? 0;
+                    final jodiRcv = transaction.sizeJodiReceived[size];
                     return TableRow(children: [
-                      Padding(padding: const EdgeInsets.all(8), child: Text(size, style: const TextStyle(fontWeight: FontWeight.w600))),
-                      Padding(padding: const EdgeInsets.all(8), child: Text('${given.toStringAsFixed(2)}g')),
+                      Padding(padding: const EdgeInsets.all(8), child: Text(size, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
+                      Padding(padding: const EdgeInsets.all(8), child: Text('${given.toStringAsFixed(2)}g', style: const TextStyle(fontSize: 12))),
                       Padding(
                           padding: const EdgeInsets.all(8),
                           child: Text(received != null ? '${received.toStringAsFixed(2)}g' : '-',
-                              style: TextStyle(color: received != null ? Colors.green[700] : Colors.grey))),
+                              style: TextStyle(fontSize: 12, color: received != null ? Colors.green[700] : Colors.grey))),
+                      Padding(padding: const EdgeInsets.all(8), child: Text(jodiGiv > 0 ? jodiGiv.toString().replaceAll(RegExp(r'\.0$'), '') : '-', style: const TextStyle(fontSize: 12))),
+                      Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(jodiRcv != null && jodiRcv > 0 ? jodiRcv.toString().replaceAll(RegExp(r'\.0$'), '') : '-',
+                              style: TextStyle(fontSize: 12, color: jodiRcv != null ? Colors.green[700] : Colors.grey))),
                     ]);
                   }),
                 ],
@@ -372,10 +402,13 @@ class _BatchCard extends ConsumerWidget {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: AppColors.border),
-                      image: DecorationImage(
-                        image: NetworkImage(transaction.designImage!),
-                        fit: BoxFit.cover,
-                      ),
+                    ),
+                    clipBehavior: Clip.hardEdge,
+                    child: CachedNetworkImage(
+                      imageUrl: transaction.designImage!,
+                      fit: BoxFit.cover,
+                      placeholder: (context, url) => Container(color: Colors.grey[100]),
+                      errorWidget: (context, url, error) => const Icon(Icons.image_not_supported, color: Colors.grey),
                     ),
                   ),
                 )
@@ -498,9 +531,24 @@ class _BatchCard extends ConsumerWidget {
                     '${NumberFormat("#,##0.###").format((transaction.weightReceived ?? 0) / 1000)}kg'),
                 ),
               Expanded(
-                child: _buildDataPoint(
-                  transaction.isCompleted ? 'Jodis Rcvd' : 'Jodis Given', 
-                  '${transaction.isCompleted ? transaction.jodiReceived ?? 0 : transaction.jodiGiven ?? 0} pairs'
+                child: Builder(
+                  builder: (context) {
+                    double totalJodi = 0;
+                    if (transaction.isCompleted) {
+                      totalJodi = transaction.sizeJodiReceived.isNotEmpty 
+                        ? transaction.sizeJodiReceived.values.fold(0.0, (sum, val) => sum + val)
+                        : (transaction.jodiReceived?.toDouble() ?? 0.0);
+                    } else {
+                      totalJodi = transaction.sizeJodiGiven.isNotEmpty 
+                        ? transaction.sizeJodiGiven.values.fold(0.0, (sum, val) => sum + val)
+                        : (transaction.jodiGiven?.toDouble() ?? 0.0);
+                    }
+                    
+                    return _buildDataPoint(
+                      transaction.isCompleted ? 'Jodis Rcvd' : 'Jodis Given', 
+                      '${totalJodi.toString().replaceAll(RegExp(r'\.0$'), '')} pairs'
+                    );
+                  }
                 ),
               ),
             ],
@@ -567,6 +615,95 @@ class _BatchCard extends ConsumerWidget {
           overflow: TextOverflow.ellipsis,
         ),
       ],
+    );
+  }
+}
+
+class _PaginatedBatchList extends ConsumerStatefulWidget {
+  final String stage;
+  final String status;
+  final String emptyTitle;
+  final String emptySub;
+
+  const _PaginatedBatchList({
+    required this.stage,
+    required this.status,
+    required this.emptyTitle,
+    required this.emptySub,
+  });
+
+  @override
+  ConsumerState<_PaginatedBatchList> createState() => _PaginatedBatchListState();
+}
+
+class _PaginatedBatchListState extends ConsumerState<_PaginatedBatchList> {
+  static const _pageSize = 20;
+  late final PagingController<int, StageTransactionModel> _pagingController;
+
+  @override
+  void initState() {
+    super.initState();
+    _pagingController = PagingController<int, StageTransactionModel>(
+      getNextPageKey: (state) {
+        final pages = state.pages;
+        if (pages == null || pages.isEmpty) return 0;
+        final lastPage = pages.last;
+        if (lastPage.length < _pageSize) return null; // No more items
+        final keys = state.keys;
+        if (keys == null || keys.isEmpty) return 0;
+        return keys.last + _pageSize;
+      },
+      fetchPage: (pageKey) async {
+        final repository = ref.read(stageTransactionRepositoryProvider);
+        return await repository.fetchAll(
+          stage: widget.stage,
+          status: widget.status,
+          offset: pageKey,
+          limit: _pageSize,
+        );
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _pagingController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<PagingState<int, StageTransactionModel>>(
+      valueListenable: _pagingController,
+      builder: (context, pagingState, _) {
+        return RefreshIndicator(
+          onRefresh: () async {
+            _pagingController.refresh();
+            _pagingController.fetchNextPage();
+          },
+          child: PagedListView<int, StageTransactionModel>.separated(
+            state: pagingState,
+            fetchNextPage: _pagingController.fetchNextPage,
+            padding: const EdgeInsets.all(16.0),
+            separatorBuilder: (context, index) => const SizedBox(height: 12),
+            builderDelegate: PagedChildBuilderDelegate<StageTransactionModel>(
+              itemBuilder: (context, item, index) => _BatchCard(transaction: item),
+              noItemsFoundIndicatorBuilder: (context) => ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  const SizedBox(height: 100),
+                  EmptyStateWidget(
+                    icon: Icons.list_alt_rounded,
+                    title: widget.emptyTitle,
+                    subtitle: widget.emptySub,
+                  ),
+                ],
+              ),
+              firstPageProgressIndicatorBuilder: (_) => const ShimmerLoading(itemCount: 5),
+            ),
+          ),
+        );
+      },
     );
   }
 }

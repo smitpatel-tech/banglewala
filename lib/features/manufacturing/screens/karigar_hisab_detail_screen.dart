@@ -243,7 +243,7 @@ class _KarigarHisabDetailScreenState
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      'Rate: ₹${t.rate?.toStringAsFixed(0) ?? '0'}',
+                                      'Rate: ₹${t.rate?.toString() ?? '0'}',
                                       style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary),
                                     ),
                                   ],

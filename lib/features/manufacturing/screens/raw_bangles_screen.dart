@@ -1,181 +1,97 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-class RawBanglesScreen extends StatelessWidget {
+import '../../../core/constants/app_colors.dart';
+import 'workers_list_screen.dart';
+import 'bangles_sub_screen.dart';
+import 'metal_ledger_screen.dart';
+import 'hisab_sub_screen.dart';
+
+class RawBanglesScreen extends StatefulWidget {
   const RawBanglesScreen({super.key});
+
+  @override
+  State<RawBanglesScreen> createState() => _RawBanglesScreenState();
+}
+
+class _RawBanglesScreenState extends State<RawBanglesScreen> with TickerProviderStateMixin {
+  late final TabController _tabCtrl;
+
+  static const _tabs = [
+    Tab(icon: Icon(Icons.lens_blur_outlined, size: 20), text: 'Bangles'),
+    Tab(icon: Icon(Icons.history_edu_outlined, size: 20), text: 'Ledger'),
+    Tab(icon: Icon(Icons.account_balance_wallet_outlined, size: 20), text: 'Hisab'),
+    Tab(icon: Icon(Icons.people_alt_outlined, size: 20), text: 'Karigar'),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _tabCtrl = TabController(length: 4, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
-        title: const Text(
-          'Raw Bangles',
-          style: TextStyle(
-            color: Colors.black87,
-            fontWeight: FontWeight.w700,
-            fontSize: 24,
-            letterSpacing: -0.5,
-          ),
-        ),
-        backgroundColor: Colors.transparent,
+        backgroundColor: Colors.white,
         elevation: 0,
-        centerTitle: false,
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          physics: const BouncingScrollPhysics(),
+        leading: BackButton(
+          color: Colors.black87,
+          onPressed: () => context.pop(),
+        ),
+        title: const Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Manage',
+            Icon(Icons.lens_blur_rounded, color: AppColors.primary, size: 22),
+            SizedBox(width: 8),
+            Text(
+              'Raw Bangles',
               style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: Colors.black54,
-                letterSpacing: 0.5,
+                color: Colors.black87,
+                fontWeight: FontWeight.w700,
+                fontSize: 22,
+                letterSpacing: -0.5,
               ),
             ),
-            const SizedBox(height: 20),
-            _buildOptionCard(
-              context,
-              title: 'Karigar',
-              subtitle: 'Manage workers & assign roles',
-              icon: Icons.people_alt_rounded,
-              color: const Color(0xFFE3F2FD),
-              iconColor: Colors.blue.shade700,
-              route: '/manufacturing/workers',
-            ),
-            _buildOptionCard(
-              context,
-              title: 'Issue Metal',
-              subtitle: 'Assign metal stock to Karigar',
-              icon: Icons.assignment_returned_rounded,
-              color: const Color(0xFFFFF9C4), // Light yellow
-              iconColor: Colors.yellow.shade900,
-              route: '/manufacturing/raw-bangles/issue-metal',
-            ),
-            _buildOptionCard(
-              context,
-              title: 'Bangles',
-              subtitle: 'Active batches, give & receive work',
-              icon: Icons.lens_blur_rounded,
-              color: const Color(0xFFF3E5F5),
-              iconColor: Colors.purple.shade700,
-              route: '/manufacturing/raw-bangles/bangles',
-            ),
-            _buildOptionCard(
-              context,
-              title: 'Metal Ledger',
-              subtitle: 'Karigar metal history & balances',
-              icon: Icons.history_edu_rounded,
-              color: const Color(0xFFE8F5E9), // Light green
-              iconColor: Colors.green.shade800,
-              route: '/manufacturing/raw-bangles/metal-ledger',
-            ),
-            _buildOptionCard(
-              context,
-              title: 'Hisab',
-              subtitle: 'Karigar accounts & ledger',
-              icon: Icons.account_balance_wallet_rounded,
-              color: const Color(0xFFFFF3E0),
-              iconColor: Colors.orange.shade800,
-              route: '/manufacturing/raw-bangles/hisab',
-            ),
-            const SizedBox(height: 32),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildOptionCard(
-    BuildContext context, {
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required Color color,
-    required Color iconColor,
-    required String route,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 15,
-            offset: const Offset(0, 8),
-          ),
-          BoxShadow(
-            color: color.withValues(alpha: 0.3),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(24),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(24),
-          onTap: () => context.push(route),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(icon, color: iconColor, size: 28),
-                ),
-                const SizedBox(width: 20),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        subtitle,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: Colors.black54,
-                          height: 1.3,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8F9FA),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    Icons.arrow_forward_ios_rounded,
-                    color: Colors.grey.shade600,
-                    size: 16,
-                  ),
-                ),
-              ],
+        centerTitle: false,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(56),
+          child: Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(bottom: BorderSide(color: AppColors.border)),
+            ),
+            child: TabBar(
+              controller: _tabCtrl,
+              labelColor: AppColors.primary,
+              unselectedLabelColor: AppColors.textSecondary,
+              indicatorColor: AppColors.primary,
+              indicatorWeight: 3,
+              labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 11),
+              unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 11),
+              tabs: _tabs,
             ),
           ),
         ),
+      ),
+      body: TabBarView(
+        controller: _tabCtrl,
+        children: const [
+          BanglesSubScreen(),
+          MetalLedgerScreen(),
+          HisabSubScreen(),
+          WorkersListScreen(),
+        ],
       ),
     );
   }

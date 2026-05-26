@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/supabase_service.dart';
 import '../../../shared/models/metal_purchase_model.dart';
+import '../../../shared/models/metal_ledger_model.dart';
 import '../../../shared/models/karigar_metal_given_model.dart';
+import '../../../shared/models/scrap_log_model.dart';
 import '../repositories/metal_management_repository.dart';
 import 'stage_transaction_provider.dart';
 
@@ -17,6 +19,12 @@ final metalPurchasesProvider = FutureProvider<List<MetalPurchaseModel>>((ref) as
   return repository.getMetalPurchases();
 });
 
+/// FutureProvider to fetch scrap logs.
+final scrapLogsProvider = FutureProvider<List<ScrapLogModel>>((ref) async {
+  final repository = ref.watch(metalManagementRepositoryProvider);
+  return repository.fetchScrapLogs();
+});
+
 /// FutureProviderFamily to fetch a karigar's metal balance.
 final karigarMetalBalanceProvider = FutureProvider.family<double, String>((ref, workerId) async {
   final repository = ref.watch(metalManagementRepositoryProvider);
@@ -24,7 +32,7 @@ final karigarMetalBalanceProvider = FutureProvider.family<double, String>((ref, 
 });
 
 /// FutureProviderFamily to fetch a karigar's metal ledger.
-final karigarMetalLedgerProvider = FutureProvider.family<List<KarigarMetalGivenModel>, String>((ref, workerId) async {
+final karigarMetalLedgerProvider = FutureProvider.family<List<MetalLedgerEntry>, String>((ref, workerId) async {
   final repository = ref.watch(metalManagementRepositoryProvider);
   return repository.getKarigarMetalLedger(workerId);
 });
@@ -56,7 +64,7 @@ class MetalManagementActionNotifier extends Notifier<AsyncValue<void>> {
     }
   }
 
-  Future<bool> issueMetalToKarigar(KarigarMetalGivenModel issueRecord) async {
+  Future<String?> issueMetalToKarigar(KarigarMetalGivenModel issueRecord) async {
     state = const AsyncValue.loading();
     try {
       final repository = ref.read(metalManagementRepositoryProvider);
@@ -65,10 +73,10 @@ class MetalManagementActionNotifier extends Notifier<AsyncValue<void>> {
       ref.invalidate(karigarMetalLedgerProvider(issueRecord.workerId));
       ref.invalidate(metalPurchasesProvider);
       state = const AsyncValue.data(null);
-      return true;
+      return null;
     } catch (e, st) {
       state = AsyncValue.error(e, st);
-      return false;
+      return e.toString();
     }
   }
 

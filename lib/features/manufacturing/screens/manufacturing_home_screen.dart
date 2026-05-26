@@ -39,8 +39,8 @@ class ManufacturingHomeScreen extends StatelessWidget {
             const SizedBox(height: 20),
             _buildOptionCard(
               context,
-              title: 'Metal Purchase',
-              subtitle: 'Manage raw metal inventory & purchase',
+              title: 'Metal',
+              subtitle: 'Purchases, rejection metal & karigar ledger',
               icon: Icons.inventory_rounded,
               color: const Color(0xFFE3F2FD), // Light blue
               iconColor: Colors.blue.shade700,

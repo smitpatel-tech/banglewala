@@ -8,7 +8,8 @@ import '../providers/metal_management_provider.dart';
 import '../providers/workers_provider.dart';
 
 class IssueMetalScreen extends ConsumerStatefulWidget {
-  const IssueMetalScreen({super.key});
+  final String? initialWorkerId;
+  const IssueMetalScreen({super.key, this.initialWorkerId});
 
   @override
   ConsumerState<IssueMetalScreen> createState() => _IssueMetalScreenState();
@@ -22,6 +23,13 @@ class _IssueMetalScreenState extends ConsumerState<IssueMetalScreen> {
   DateTime _selectedDate = DateTime.now();
   String? _selectedWorkerId;
   String? _selectedPurchaseId;
+  bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedWorkerId = widget.initialWorkerId;
+  }
 
   @override
   void dispose() {
@@ -43,6 +51,7 @@ class _IssueMetalScreenState extends ConsumerState<IssueMetalScreen> {
   }
 
   Future<void> _submit() async {
+    if (_isSubmitting) return;
     if (!_formKey.currentState!.validate()) return;
     if (_selectedWorkerId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -62,24 +71,30 @@ class _IssueMetalScreenState extends ConsumerState<IssueMetalScreen> {
       notes: _notesController.text.trim().isNotEmpty ? _notesController.text.trim() : null,
       createdAt: DateTime.now(),
     );
+    setState(() => _isSubmitting = true);
 
-    final success = await ref.read(metalManagementActionProvider.notifier).issueMetalToKarigar(issueRecord);
+    final errorMessage = await ref.read(metalManagementActionProvider.notifier).issueMetalToKarigar(issueRecord);
 
-    if (success && mounted) {
+    if (mounted) setState(() => _isSubmitting = false);
+
+    if (errorMessage == null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Metal issued successfully')),
       );
       Navigator.of(context).pop();
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to issue metal')),
+        SnackBar(
+          content: Text('Failed to issue metal:\n$errorMessage'),
+          duration: const Duration(seconds: 5),
+        ),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final workersAsync = ref.watch(workersProvider);
+    final workersAsync = ref.watch(workersByStageProvider('raw_bangles'));
     final purchasesAsync = ref.watch(metalPurchasesProvider);
     final isLoading = ref.watch(metalManagementActionProvider).isLoading;
 
@@ -103,29 +118,30 @@ class _IssueMetalScreenState extends ConsumerState<IssueMetalScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // Karigar Selection
-                workersAsync.when(
-                  loading: () => const CircularProgressIndicator(),
-                  error: (e, _) => Text('Error loading workers: $e'),
-                  data: (workers) {
-                    final rawBanglesWorkers = workers.where((w) => w.workerType == 'raw_bangles' && w.isActive).toList();
-                    return DropdownButtonFormField<String>(
-                      value: _selectedWorkerId,
-                      decoration: InputDecoration(
-                        labelText: 'Select Karigar',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                        prefixIcon: const Icon(Icons.person),
-                      ),
-                      items: rawBanglesWorkers.map((w) {
-                        return DropdownMenuItem(value: w.id, child: Text(w.name));
-                      }).toList(),
-                      onChanged: (val) {
-                        setState(() => _selectedWorkerId = val);
-                      },
-                      validator: (value) => value == null ? 'Please select a karigar' : null,
-                    );
-                  },
-                ),
-                const SizedBox(height: 20),
+                if (widget.initialWorkerId == null)
+                  workersAsync.when(
+                    loading: () => const CircularProgressIndicator(),
+                    error: (e, _) => Text('Error loading workers: $e'),
+                    data: (workers) {
+                      return DropdownButtonFormField<String>(
+                        value: _selectedWorkerId,
+                        decoration: InputDecoration(
+                          labelText: 'Select Karigar',
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          prefixIcon: const Icon(Icons.person),
+                        ),
+                        items: workers.map((w) {
+                          return DropdownMenuItem(value: w.id, child: Text(w.name));
+                        }).toList(),
+                        onChanged: (val) {
+                          setState(() => _selectedWorkerId = val);
+                        },
+                        validator: (value) => value == null ? 'Please select a karigar' : null,
+                      );
+                    },
+                  ),
+                if (widget.initialWorkerId == null)
+                  const SizedBox(height: 20),
 
                 // Date Picker
                 InkWell(
@@ -183,16 +199,20 @@ class _IssueMetalScreenState extends ConsumerState<IssueMetalScreen> {
                     return DropdownButtonFormField<String?>(
                       value: _selectedPurchaseId,
                       decoration: InputDecoration(
-                        labelText: 'Link to Purchase (Optional)',
+                        labelText: 'Select Metal Purchase (Required)',
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                         prefixIcon: const Icon(Icons.inventory_2),
                       ),
+                      isExpanded: true,
+                      validator: (value) => value == null ? 'Please select a metal purchase batch' : null,
                       items: [
-                        const DropdownMenuItem(value: null, child: Text('None (General Stock)')),
                         ...purchases.where((p) => p.availableWeightKg > 0).map((p) {
                           return DropdownMenuItem(
                             value: p.id,
-                            child: Text('${p.supplierName} - ${p.metalLabel} (${p.availableWeightKg.toStringAsFixed(3)}kg available)'),
+                            child: Text(
+                              '${p.supplierName} - ${p.metalLabel} (${p.availableWeightKg.toStringAsFixed(3)}kg available)',
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           );
                         }),
                       ],
@@ -218,14 +238,14 @@ class _IssueMetalScreenState extends ConsumerState<IssueMetalScreen> {
 
                 // Submit
                 ElevatedButton(
-                  onPressed: isLoading ? null : _submit,
+                  onPressed: (isLoading || _isSubmitting) ? null : _submit,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.blue.shade700,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  child: isLoading
+                  child: (isLoading || _isSubmitting)
                       ? const SizedBox(
                           width: 24, height: 24,
                           child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),

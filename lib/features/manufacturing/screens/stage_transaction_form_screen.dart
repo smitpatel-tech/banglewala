@@ -40,6 +40,10 @@ class _StageTransactionFormScreenState
 
   // Per-size weight controllers keyed by size string e.g. "2/4"
   final Map<String, TextEditingController> _sizeControllers = {};
+  // Per-size Jodi controllers keyed by size string
+  final Map<String, TextEditingController> _sizeJodiControllers = {};
+  // Track if Jodi was manually edited by the user
+  final Map<String, bool> _jodiModified = {};
 
   @override
   void dispose() {
@@ -47,11 +51,15 @@ class _StageTransactionFormScreenState
     _rateController.dispose();
     _jodiController.dispose();
     for (final c in _sizeControllers.values) c.dispose();
+    for (final c in _sizeJodiControllers.values) c.dispose();
     super.dispose();
   }
 
   TextEditingController _ctrlFor(String size) =>
       _sizeControllers.putIfAbsent(size, () => TextEditingController());
+
+  TextEditingController _jodiCtrlFor(String size) =>
+      _sizeJodiControllers.putIfAbsent(size, () => TextEditingController());
 
   /// Total weight across all size entries (grams).
   double get _totalWeightGrams {
@@ -72,8 +80,29 @@ class _StageTransactionFormScreenState
     return map;
   }
 
-  List<String> get _activeSizes =>
-      _selectedDesign?.availableSizes ?? (_selectedTask?.sizeWeightsGiven.keys.toList() ?? []);
+  /// Build the size_jodi map from controllers (only non-zero entries).
+  Map<String, double> get _sizeJodiMap {
+    final map = <String, double>{};
+    for (final e in _sizeJodiControllers.entries) {
+      final v = double.tryParse(e.value.text);
+      if (v != null && v > 0) map[e.key] = v;
+    }
+    return map;
+  }
+
+  List<String> get _activeSizes {
+    final sizes = _selectedDesign?.availableSizes?.toList() ??
+        _selectedTask?.sizeWeightsGiven.keys.toList() ??
+        [];
+    return sizes
+      ..sort((a, b) {
+        final idxA = kAllBangleSizes.indexOf(a);
+        final idxB = kAllBangleSizes.indexOf(b);
+        final valA = idxA == -1 ? 999 : idxA;
+        final valB = idxB == -1 ? 999 : idxB;
+        return valA.compareTo(valB);
+      });
+  }
 
   void _onWorkerChanged(WorkerModel? value) {
     setState(() {
@@ -90,11 +119,18 @@ class _StageTransactionFormScreenState
       _selectedTask = task;
       // Auto-fill per-size weights from given
       for (final c in _sizeControllers.values) c.clear();
+      for (final c in _sizeJodiControllers.values) c.clear();
+      _jodiModified.clear();
       if (task != null) {
         for (final e in task.sizeWeightsGiven.entries) {
           _ctrlFor(e.key).text = e.value.toStringAsFixed(2);
         }
+        // Pre-fill jodi from what was given
+        for (final e in task.sizeJodiGiven.entries) {
+          _jodiCtrlFor(e.key).text = e.value.toString();
+        }
       }
+      _updateTotalJodi();
     });
   }
 
@@ -102,6 +138,8 @@ class _StageTransactionFormScreenState
     setState(() {
       _selectedDesign = design;
       for (final c in _sizeControllers.values) c.clear();
+      for (final c in _sizeJodiControllers.values) c.clear();
+      _jodiModified.clear();
     });
   }
 
@@ -113,6 +151,18 @@ class _StageTransactionFormScreenState
       lastDate: DateTime(2101),
     );
     if (picked != null) setState(() => _selectedDate = picked);
+  }
+
+  void _updateTotalJodi() {
+    double total = 0;
+    for (final c in _sizeJodiControllers.values) {
+      total += double.tryParse(c.text) ?? 0;
+    }
+    if (total > 0) {
+      _jodiController.text = total.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '');
+    } else {
+      _jodiController.text = '';
+    }
   }
 
   // ── Give Work submit ────────────────────────────────────────────────────────
@@ -154,7 +204,7 @@ class _StageTransactionFormScreenState
       status: 'active',
       weightGiven: totalGrams,
       weightReceived: null,
-      jodiGiven: null,
+      jodiGiven: double.tryParse(_jodiController.text)?.toInt(),
       jodiReceived: null,
       rate: customRate,
       amountPayable: null,
@@ -163,6 +213,7 @@ class _StageTransactionFormScreenState
       transactionDate: _selectedDate,
       createdAt: DateTime.now(),
       sizeWeightsGiven: sizeWeights,
+      sizeJodiGiven: _sizeJodiMap,
     );
 
     final success = await ref.read(stageTransactionActionProvider.notifier).giveWork(transaction);
@@ -255,6 +306,7 @@ class _StageTransactionFormScreenState
       notes: _notesController.text.trim(),
       receiveDate: _selectedDate,
       sizeWeightsReceived: sizeWeightsReceived,
+      sizeJodiReceived: _sizeJodiMap,
     );
 
     if (success && mounted) {
@@ -351,54 +403,76 @@ class _StageTransactionFormScreenState
         else
           const SizedBox(height: 8),
         ...sizes.map((size) {
-          final unitWeight = _selectedDesign?.weightForSize(size) ?? 0;
+          final designs = ref.read(designsProvider).value ?? [];
+          final activeDesign = _selectedDesign ?? 
+              (designs.where((d) => d.id == _selectedTask?.designId).firstOrNull);
+          final unitWeight = activeDesign?.weightForSize(size) ?? 0;
           final ctrl = _ctrlFor(size);
+          final jodiCtrl = _jodiCtrlFor(size);
           final enteredGrams = double.tryParse(ctrl.text) ?? 0;
-          final approxJodi = (unitWeight > 0 && enteredGrams > 0)
-              ? (enteredGrams / unitWeight).toStringAsFixed(1)
-              : '-';
+
+          // Auto-calculate Jodi when weight changes.
+          // Only fills if Jodi field hasn't been manually edited.
+          void onWeightChanged(String val) {
+            if (unitWeight > 0 && !(_jodiModified[size] ?? false)) {
+              final grams = double.tryParse(val) ?? 0;
+              final approx = grams > 0 ? (grams / unitWeight) : 0.0;
+              jodiCtrl.text = approx > 0 ? approx.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '') : '';
+            }
+            _updateTotalJodi();
+            setState(() {});
+          }
 
           return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Row(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  width: 44,
-                  child: Text(size,
-                      style: AppTextStyles.bodyMedium
-                          .copyWith(fontWeight: FontWeight.bold)),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextFormField(
-                    controller: ctrl,
-                    decoration: InputDecoration(
-                      labelText: '$size weight (g)',
-                      border: const OutlineInputBorder(),
-                      isDense: true,
-                      suffixText: 'g',
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 44,
+                      child: Text(size,
+                          style: AppTextStyles.bodyMedium
+                              .copyWith(fontWeight: FontWeight.bold)),
                     ),
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ),
-                if (!isReceive && unitWeight > 0) ...[
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 60,
-                    child: Column(
-                      children: [
-                        Text('~Jodi',
-                            style: AppTextStyles.labelSmall
-                                .copyWith(color: Colors.grey)),
-                        Text(approxJodi,
-                            style: AppTextStyles.bodySmall
-                                .copyWith(fontWeight: FontWeight.bold)),
-                      ],
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextFormField(
+                        controller: ctrl,
+                        decoration: InputDecoration(
+                          labelText: '$size weight (g)',
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                          suffixText: 'g',
+                        ),
+                        keyboardType:
+                            const TextInputType.numberWithOptions(decimal: true),
+                        onChanged: (val) {
+                          onWeightChanged(val);
+                        },
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 110,
+                      child: TextFormField(
+                        controller: jodiCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Jodi',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        onChanged: (_) {
+                          _jodiModified[size] = true;
+                          _updateTotalJodi();
+                          setState(() {});
+                        },
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           );
@@ -611,8 +685,8 @@ class _StageTransactionFormScreenState
                     const SizedBox(height: 16),
                   ],
 
-                  // ── Approx. Jodi (Receive, non-mena) ─────────────────
-                  if (!widget.isGive && !isMena) ...[
+                  // ── Approx. Jodi (Non-mena) ─────────────────
+                  if (!isMena) ...[
                     TextFormField(
                       controller: _jodiController,
                       decoration: const InputDecoration(

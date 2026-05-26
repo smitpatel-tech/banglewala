@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../features/auth/providers/auth_provider.dart';
-import '../features/auth/screens/login_screen.dart';
-import '../features/billing/screens/billing_home_screen.dart';
+import 'features/auth/providers/auth_provider.dart';
+import 'features/auth/screens/login_screen.dart';
+import 'features/splash/screens/splash_screen.dart';
+import 'features/billing/screens/billing_home_screen.dart';
 import '../features/inventory/screens/inventory_home_screen.dart';
 import '../features/inventory/screens/designs_list_screen.dart';
 import '../features/inventory/screens/add_design_screen.dart';
@@ -16,14 +17,27 @@ import '../features/manufacturing/screens/karigar_hisab_detail_screen.dart';
 import '../features/manufacturing/screens/raw_bangles_screen.dart';
 import '../features/manufacturing/screens/issue_metal_screen.dart';
 import '../features/manufacturing/screens/metal_ledger_screen.dart';
-import '../features/manufacturing/screens/metal_purchases_screen.dart';
+import '../features/manufacturing/screens/metal_screen.dart';
 import '../features/manufacturing/screens/stage_transaction_form_screen.dart';
 import '../features/manufacturing/screens/worker_form_screen.dart';
 import '../shared/models/worker_model.dart';
 import '../shared/models/design_model.dart';
 import '../features/manufacturing/screens/workers_list_screen.dart';
 import '../features/settings/screens/settings_home_screen.dart';
+import '../features/settings/screens/business_profile_screen.dart';
 import '../shared/widgets/app_shell.dart';
+// ── Polish Section ─────────────────────────────────────────────────────────
+import '../features/polish/screens/polish_home_screen.dart';
+import '../features/polish/screens/polish_give_work_screen.dart';
+import '../features/polish/screens/polish_receive_work_screen.dart';
+import '../features/polish/screens/polish_hisab_detail_screen.dart';
+import '../features/polish/screens/polish_karigar_form_screen.dart';
+// ── Gold Section ────────────────────────────────────────────────────────────
+import '../features/gold/screens/gold_home_screen.dart';
+import '../features/gold/screens/gold_give_work_screen.dart';
+import '../features/gold/screens/gold_receive_work_screen.dart';
+import '../features/gold/screens/gold_hisab_detail_screen.dart';
+import '../features/gold/screens/gold_karigar_form_screen.dart';
 
 /// Creates the GoRouter instance. Placed in a Riverpod provider so it can
 /// react to auth state changes via [refreshListenable].
@@ -33,7 +47,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   final refreshListenable = AuthRefreshListenable(ref);
 
   return GoRouter(
-    initialLocation: '/manufacturing',
+    initialLocation: '/splash',
     refreshListenable: refreshListenable,
     redirect: (context, state) {
       final authState = ref.read(authProvider);
@@ -44,6 +58,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           : false;
 
       final isOnLogin = state.uri.path == '/login';
+      final isOnSplash = state.uri.path == '/splash';
+
+      // If we're on the splash screen, let it handle its own delay/routing
+      if (isOnSplash) return null;
 
       // Still loading — stay put
       if (isLoading) return null;
@@ -67,10 +85,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null; // No redirect needed
     },
     routes: [
+      // ── Splash ─────────────────────────────────────────────────────────
+      GoRoute(
+        path: '/splash',
+        pageBuilder: (context, state) => const NoTransitionPage(
+          child: SplashScreen(),
+        ),
+      ),
+
       // ── Unauthenticated ────────────────────────────────────────────────
       GoRoute(
         path: '/login',
-        pageBuilder: (context, state) => NoTransitionPage(
+        pageBuilder: (context, state) => const NoTransitionPage(
           child: const LoginScreen(),
         ),
       ),
@@ -87,7 +113,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: 'metal-purchase',
-                builder: (context, state) => const MetalPurchasesScreen(),
+                builder: (context, state) => const MetalScreen(),
               ),
               GoRoute(
                 path: 'workers',
@@ -147,6 +173,77 @@ final routerProvider = Provider<GoRouter>((ref) {
                   return StageTransactionFormScreen(isGive: false, initialStage: stage);
                 },
               ),
+              // ── Polish ──────────────────────────────────────────────────
+              GoRoute(
+                path: 'polish',
+                builder: (context, state) => const PolishHomeScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'give-work',
+                    builder: (context, state) => const PolishGiveWorkScreen(),
+                  ),
+                  GoRoute(
+                    path: 'receive-work',
+                    builder: (context, state) =>
+                        const PolishReceiveWorkScreen(),
+                  ),
+                  GoRoute(
+                    path: 'hisab/:workerId',
+                    builder: (context, state) {
+                      final workerId =
+                          state.pathParameters['workerId']!;
+                      final extra =
+                          state.extra as Map<String, dynamic>? ?? {};
+                      return PolishHisabDetailScreen(
+                        workerId: workerId,
+                        hisabMonth: extra['hisabMonth'] as String? ?? '',
+                        workerName: extra['workerName'] as String?,
+                      );
+                    },
+                  ),
+                  GoRoute(
+                    path: 'karigar/add',
+                    builder: (context, state) {
+                      final worker = state.extra as WorkerModel?;
+                      return PolishKarigarFormScreen(worker: worker);
+                    },
+                  ),
+                ],
+              ),
+              // ── Gold ────────────────────────────────────────────────────────
+              GoRoute(
+                path: 'gold',
+                builder: (context, state) => const GoldHomeScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'give-work',
+                    builder: (context, state) => const GoldGiveWorkScreen(),
+                  ),
+                  GoRoute(
+                    path: 'receive-work',
+                    builder: (context, state) => const GoldReceiveWorkScreen(),
+                  ),
+                  GoRoute(
+                    path: 'hisab/:workerId',
+                    builder: (context, state) {
+                      final workerId = state.pathParameters['workerId']!;
+                      final extra = state.extra as Map<String, dynamic>? ?? {};
+                      return GoldHisabDetailScreen(
+                        workerId: workerId,
+                        hisabMonth: extra['hisabMonth'] as String? ?? '',
+                        workerName: extra['workerName'] as String?,
+                      );
+                    },
+                  ),
+                  GoRoute(
+                    path: 'karigar/add',
+                    builder: (context, state) {
+                      final worker = state.extra as WorkerModel?;
+                      return GoldKarigarFormScreen(worker: worker);
+                    },
+                  ),
+                ],
+              ),
             ],
           ),
           GoRoute(
@@ -185,6 +282,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) => NoTransitionPage(
               child: const SettingsHomeScreen(),
             ),
+            routes: [
+              GoRoute(
+                path: 'profile',
+                builder: (context, state) => const BusinessProfileScreen(),
+              ),
+            ],
           ),
         ],
       ),

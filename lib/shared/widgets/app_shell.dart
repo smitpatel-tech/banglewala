@@ -9,6 +9,7 @@ import '../../features/auth/providers/auth_provider.dart';
 /// The persistent bottom-navigation shell that wraps all authenticated screens.
 /// Owner sees: Manufacturing | Inventory | Billing  + Settings icon in AppBar.
 /// Manager sees: Manufacturing | Inventory           + Language toggle only.
+/// Settings routes render WITHOUT the shell chrome (no bottom nav, no top bar).
 class AppShell extends ConsumerWidget {
   final Widget child;
   const AppShell({super.key, required this.child});
@@ -64,6 +65,13 @@ class AppShell extends ConsumerWidget {
     final isGu = profile?.languagePref == 'gu';
 
     final location = GoRouterState.of(context).uri.toString();
+
+    // Settings screens are standalone — no shell chrome at all
+    final isSettingsRoute = location.startsWith('/settings');
+    if (isSettingsRoute) {
+      return child;
+    }
+
     final routes = isOwner ? _ownerRoutes : _managerRoutes;
     final currentIndex = _currentIndex(isOwner, location);
 
@@ -119,8 +127,6 @@ class AppShell extends ConsumerWidget {
         ],
       ),
       actions: [
-        // Language toggle — always visible
-        _LanguageToggleButton(),
         // Settings — owner only, shown as icon
         if (isOwner)
           IconButton(
@@ -145,8 +151,6 @@ class AppShell extends ConsumerWidget {
       return isGu ? 'ઇન્વેન્ટરી' : 'Inventory';
     } else if (location.startsWith('/billing')) {
       return isGu ? 'બિલિંગ' : 'Billing';
-    } else if (location.startsWith('/settings')) {
-      return isGu ? 'સેટિંગ્સ' : 'Settings';
     }
     return 'BangleERP';
   }
@@ -184,35 +188,4 @@ class AppShell extends ConsumerWidget {
   }
 }
 
-/// Small button that shows the current language and toggles on tap.
-class _LanguageToggleButton extends ConsumerWidget {
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final profile = ref.watch(currentProfileProvider);
-    final isGu = profile?.languagePref == 'gu';
 
-    return Tooltip(
-      message: isGu ? 'Switch to English' : 'ગુજરાતીમાં બદલો',
-      child: InkWell(
-        onTap: () => ref.read(authProvider.notifier).toggleLanguage(),
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: AppColors.primaryContainer,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Text(
-            isGu ? 'EN' : 'ગુ',
-            style: AppTextStyles.labelMedium.copyWith(
-              color: AppColors.primary,
-              fontWeight: FontWeight.w700,
-              fontSize: 13,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}

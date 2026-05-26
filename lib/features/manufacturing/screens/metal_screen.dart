@@ -1,0 +1,807 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_text_styles.dart';
+import '../../polish/models/polish_models.dart';
+import '../../polish/providers/polish_providers.dart';
+import '../providers/metal_management_provider.dart';
+import '../../../shared/models/scrap_log_model.dart';
+import '../widgets/add_metal_purchase_dialog.dart';
+
+class MetalScreen extends ConsumerWidget {
+  const MetalScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        backgroundColor: const Color(0xFFF8F9FA),
+        appBar: AppBar(
+          title: const Text(
+            'Metal',
+            style: TextStyle(
+              color: Colors.black87,
+              fontWeight: FontWeight.w700,
+              fontSize: 22,
+            ),
+          ),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          iconTheme: const IconThemeData(color: Colors.black87),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              onPressed: () {
+              // ignore: unused_result
+              ref.refresh(metalPurchasesProvider);
+              // ignore: unused_result
+              ref.refresh(polishRejectionsProvider);
+              // ignore: unused_result
+              ref.refresh(scrapLogsProvider);
+            },
+            ),
+          ],
+          bottom: const TabBar(
+            labelColor: AppColors.primary,
+            unselectedLabelColor: AppColors.textSecondary,
+            indicatorColor: AppColors.primary,
+            labelStyle: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+            tabs: [
+              Tab(icon: Icon(Icons.inventory_2_outlined, size: 18), text: 'Purchases'),
+              Tab(icon: Icon(Icons.block_outlined, size: 18), text: 'Rejection'),
+              Tab(icon: Icon(Icons.delete_outline, size: 18), text: 'Scrap'),
+            ],
+          ),
+        ),
+        body: const TabBarView(
+          children: [
+            _PurchasesTab(),
+            _RejectionsTab(),
+            _ScrapTab(),
+          ],
+        ),
+        floatingActionButton: _PurchasesFab(),
+      ),
+    );
+  }
+}
+
+// ─── FAB only visible on purchases tab ────────────────────────────────────────
+class _PurchasesFab extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final tabController = DefaultTabController.maybeOf(context);
+    if (tabController == null) return const SizedBox.shrink();
+    return AnimatedBuilder(
+      animation: tabController,
+      builder: (context, _) {
+        if (tabController.index != 0) return const SizedBox.shrink();
+        return FloatingActionButton.extended(
+          onPressed: () {
+            showDialog(
+              context: context,
+              builder: (context) => const AddMetalPurchaseDialog(),
+            );
+          },
+          backgroundColor: Colors.blue.shade700,
+          icon: const Icon(Icons.add, color: Colors.white),
+          label: const Text('Add Purchase',
+              style: TextStyle(
+                  color: Colors.white, fontWeight: FontWeight.bold)),
+        );
+      },
+    );
+  }
+}
+
+// ─── Purchases Tab ────────────────────────────────────────────────────────────
+class _PurchasesTab extends ConsumerWidget {
+  const _PurchasesTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final purchasesAsync = ref.watch(metalPurchasesProvider);
+
+    return purchasesAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (error, _) => Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.error_outline, size: 48, color: Colors.red),
+            const SizedBox(height: 16),
+            Text('Error loading purchases: $error'),
+            TextButton(
+              onPressed: () => ref.refresh(metalPurchasesProvider),
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      ),
+      data: (purchases) {
+        if (purchases.isEmpty) {
+          return const Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.inventory_2_outlined, size: 64, color: Colors.grey),
+                SizedBox(height: 16),
+                Text(
+                  'No metal purchases found',
+                  style: TextStyle(fontSize: 18, color: Colors.grey),
+                ),
+              ],
+            ),
+          );
+        }
+
+        return ListView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+          itemCount: purchases.length,
+          itemBuilder: (context, index) {
+            final purchase = purchases[index];
+            return Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16)),
+              elevation: 0,
+              color: Colors.white,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: Colors.blue.shade50,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(Icons.diamond,
+                                  color: Colors.blue.shade700, size: 20),
+                            ),
+                            const SizedBox(width: 12),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  purchase.supplierName,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16),
+                                ),
+                                Text(
+                                  DateFormat('dd MMM yyyy')
+                                      .format(purchase.date),
+                                  style: const TextStyle(
+                                      color: Colors.grey, fontSize: 12),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        Text(
+                          '₹${NumberFormat('#,##,##0.00').format(purchase.computedTotal)}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                            color: Colors.green.shade700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.grey.shade200),
+                      ),
+                      child: Row(
+                        mainAxisAlignment:
+                            MainAxisAlignment.spaceBetween,
+                        children: [
+                          _buildInfoColumn('Available',
+                              '${purchase.availableWeightKg.toStringAsFixed(3)} kg'),
+                          _buildInfoColumn('Total',
+                              '${purchase.weightKg.toStringAsFixed(3)} kg'),
+                          _buildInfoColumn('Rate/kg',
+                              '₹${NumberFormat('#,##,##0').format(purchase.ratePerKg)}'),
+                        ],
+                      ),
+                    ),
+                    if (purchase.billNumber != null ||
+                        purchase.notes != null) ...[
+                      const SizedBox(height: 12),
+                      if (purchase.billNumber != null)
+                        Text('Bill: ${purchase.billNumber}',
+                            style: const TextStyle(
+                                color: Colors.black54, fontSize: 13)),
+                      if (purchase.notes != null)
+                        Text('Note: ${purchase.notes}',
+                            style: const TextStyle(
+                                color: Colors.black54, fontSize: 13)),
+                    ]
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildInfoColumn(String label, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label,
+            style:
+                TextStyle(color: Colors.grey.shade600, fontSize: 12)),
+        const SizedBox(height: 4),
+        Text(value,
+            style: const TextStyle(
+                fontWeight: FontWeight.w600, fontSize: 14)),
+      ],
+    );
+  }
+}
+
+// ─── Rejections Tab ───────────────────────────────────────────────────────────
+class _RejectionsTab extends ConsumerWidget {
+  const _RejectionsTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rejectionsAsync = ref.watch(polishRejectionsProvider);
+
+    return rejectionsAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, _) => Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.error_outline, size: 48, color: Colors.red),
+            const SizedBox(height: 16),
+            Text('Error: $e'),
+            TextButton(
+              onPressed: () => ref.refresh(polishRejectionsProvider),
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      ),
+      data: (rejections) {
+        if (rejections.isEmpty) {
+          return const Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.check_circle_outline,
+                    size: 64, color: Colors.green),
+                SizedBox(height: 16),
+                Text(
+                  'No rejections recorded',
+                  style: TextStyle(
+                      fontSize: 18, color: Colors.grey),
+                ),
+                SizedBox(height: 8),
+                Text(
+                  'Rejections from completed polish batches\nwill appear here.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.grey),
+                ),
+              ],
+            ),
+          );
+        }
+
+        // Total rejection weight
+        final totalRejWt = rejections.fold<double>(
+            0, (sum, r) => sum + r.rejectionWeightGrams);
+
+        return Column(
+          children: [
+            // Summary header
+            Container(
+              margin: const EdgeInsets.all(16),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 20, vertical: 14),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Colors.orange.shade700,
+                    Colors.deepOrange.shade800
+                  ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.orange.withValues(alpha: 0.25),
+                    blurRadius: 12,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Total Rejection Metal',
+                          style:
+                              TextStyle(color: Colors.white70, fontSize: 13)),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${(totalRejWt / 1000).toStringAsFixed(3)} kg',
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      '${rejections.length} batches',
+                      style: const TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // List
+            Expanded(
+              child: ListView.builder(
+                padding:
+                    const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                itemCount: rejections.length,
+                itemBuilder: (context, index) {
+                  return _RejectionCard(tx: rejections[index]);
+                },
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+// ─── Rejection Card ───────────────────────────────────────────────────────────
+class _RejectionCard extends StatelessWidget {
+  final PolishTransactionModel tx;
+  const _RejectionCard({required this.tx});
+
+  @override
+  Widget build(BuildContext context) {
+    final receivedDate = tx.receivedDate != null
+        ? DateFormat('dd MMM yyyy').format(tx.receivedDate!)
+        : '—';
+    final totalRejWtG = tx.rejectionWeightGrams;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      elevation: 0,
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header row
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(Icons.block_outlined,
+                          color: Colors.orange.shade700, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '#PLH-${tx.id.substring(0, 6).toUpperCase()}',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 15),
+                        ),
+                        Text(
+                          receivedDate,
+                          style: const TextStyle(
+                              color: Colors.grey, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.shade50,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: Colors.orange.shade200),
+                  ),
+                  child: Text(
+                    '${totalRejWtG.toStringAsFixed(2)}g',
+                    style: TextStyle(
+                        color: Colors.orange.shade700,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
+
+            // Design and karigar info
+            if (tx.designName != null || tx.workerName != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.grey.shade200),
+                ),
+                child: Row(
+                  children: [
+                    if (tx.designName != null) ...[
+                      const Icon(Icons.style_outlined,
+                          size: 14, color: AppColors.textSecondary),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          '${tx.designNumber ?? ''} ${tx.designName ?? ''}',
+                          style: AppTextStyles.bodySmall.copyWith(
+                              fontWeight: FontWeight.w600),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                    if (tx.workerName != null) ...[
+                      const SizedBox(width: 12),
+                      const Icon(Icons.person_outline,
+                          size: 14, color: AppColors.textSecondary),
+                      const SizedBox(width: 4),
+                      Text(
+                        tx.workerName!,
+                        style: AppTextStyles.bodySmall,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+
+            // Rejection credited to (original manufacturing karigar)
+            if (tx.sourceWorkerName != null && tx.sourceWorkerName!.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.blue.shade50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.blue.shade100),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.arrow_forward_rounded,
+                        size: 14, color: Colors.blue.shade600),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Credited to: ',
+                      style: AppTextStyles.bodySmall
+                          .copyWith(color: Colors.blue.shade600),
+                    ),
+                    Text(
+                      tx.sourceWorkerName!,
+                      style: AppTextStyles.bodySmall.copyWith(
+                          color: Colors.blue.shade800,
+                          fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
+            // Per-size rejection breakdown
+            if (tx.sizeRejectionJodi.isNotEmpty ||
+                tx.sizeRejectionBangles.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text('Rejection Breakdown',
+                  style: AppTextStyles.labelSmall
+                      .copyWith(color: AppColors.textSecondary)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: _buildSizeChips(tx),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildSizeChips(PolishTransactionModel tx) {
+    final sizes = <String>{
+      ...tx.sizeRejectionJodi.keys,
+      ...tx.sizeRejectionBangles.keys,
+    };
+
+    return sizes.map((size) {
+      final jodi    = tx.sizeRejectionJodi[size] ?? 0;
+      final bangles = tx.sizeRejectionBangles[size] ?? 0;
+      final label   = size +
+          (jodi > 0 ? ': ${jodi}J' : '') +
+          (bangles > 0 ? '+${bangles}p' : '');
+
+      return Container(
+        padding:
+            const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: Colors.orange.shade50,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: Colors.orange.shade200),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+              color: Colors.orange.shade800,
+              fontSize: 12,
+              fontWeight: FontWeight.w600),
+        ),
+      );
+    }).toList();
+  }
+}
+
+// ─── Scrap Tab ────────────────────────────────────────────────────────────────
+class _ScrapTab extends ConsumerWidget {
+  const _ScrapTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scrapAsync = ref.watch(scrapLogsProvider);
+
+    return scrapAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, _) => Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.error_outline, size: 48, color: Colors.red),
+            const SizedBox(height: 16),
+            Text('Error: $e'),
+            TextButton(
+              onPressed: () => ref.refresh(scrapLogsProvider),
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      ),
+      data: (logs) {
+        if (logs.isEmpty) {
+          return const Center(
+            child: Column(
+               mainAxisAlignment: MainAxisAlignment.center,
+               children: [
+                 Icon(Icons.delete_outline, size: 64, color: Colors.grey),
+                 SizedBox(height: 16),
+                 Text(
+                   'No scrap metal recorded',
+                   style: TextStyle(fontSize: 18, color: Colors.grey),
+                 ),
+                 SizedBox(height: 8),
+                 Text(
+                   'Scrap generated from gold stage rejections\nwill appear here.',
+                   textAlign: TextAlign.center,
+                   style: TextStyle(color: Colors.grey),
+                 ),
+               ],
+            ),
+          );
+        }
+
+        final totalScrapKg = logs.fold<double>(0, (sum, log) => sum + log.weightKg);
+
+        return Column(
+          children: [
+            // Summary header
+            Container(
+              margin: const EdgeInsets.all(16),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Colors.grey.shade700, Colors.grey.shade900],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.25),
+                    blurRadius: 12,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Total Scrap Metal',
+                          style: TextStyle(color: Colors.white70, fontSize: 13)),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${totalScrapKg.toStringAsFixed(3)} kg',
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      '${logs.length} logs',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // List
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                itemCount: logs.length,
+                itemBuilder: (context, index) {
+                  return _ScrapCard(log: logs[index]);
+                },
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ScrapCard extends StatelessWidget {
+  final ScrapLogModel log;
+  const _ScrapCard({required this.log});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      elevation: 0,
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade100,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(Icons.delete_outline,
+                          color: Colors.grey.shade700, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          log.sourceStage.toUpperCase(),
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                        ),
+                        Text(
+                          DateFormat('dd MMM yyyy').format(log.date),
+                          style: const TextStyle(color: Colors.grey, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade100,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: Colors.grey.shade300),
+                  ),
+                  child: Text(
+                    '${(log.weightKg * 1000).toStringAsFixed(2)}g',
+                    style: TextStyle(
+                        color: Colors.grey.shade800,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
+            if (log.designName != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.grey.shade200),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.style_outlined, size: 14, color: AppColors.textSecondary),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${log.designNumber ?? ''} ${log.designName ?? ''}',
+                      style: AppTextStyles.bodySmall.copyWith(fontWeight: FontWeight.w600),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if (log.notes != null && log.notes!.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Note: ${log.notes}',
+                style: const TextStyle(color: Colors.black54, fontSize: 13),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

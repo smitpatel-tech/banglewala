@@ -22,11 +22,11 @@ final manufacturingDashboardStatsProvider = FutureProvider<Map<String, dynamic>>
   return repository.fetchDashboardStats();
 });
 
-/// FutureProvider to fetch Raw Bangles transactions.
+/// FutureProvider to fetch ACTIVE Raw Bangles transactions.
 final rawBanglesTransactionsProvider = FutureProvider<List<StageTransactionModel>>((ref) async {
   final repository = ref.watch(stageTransactionRepositoryProvider);
-  // Fetching give transactions to show active batches
-  return repository.fetchAll(stage: 'raw_bangles', limit: 50);
+  // Fetching active transactions for the stage
+  return repository.fetchAll(stage: 'raw_bangles', status: 'active', limit: 500); // 500 should be enough for active batches
 });
 
 /// FutureProviderFamily to fetch transactions for a specific worker.
@@ -72,6 +72,7 @@ class StageTransactionActionNotifier extends Notifier<AsyncValue<void>> {
     required String? notes,
     required DateTime receiveDate,
     Map<String, double> sizeWeightsReceived = const {},
+    Map<String, double> sizeJodiReceived = const {},
   }) async {
     state = const AsyncValue.loading();
     try {
@@ -85,6 +86,7 @@ class StageTransactionActionNotifier extends Notifier<AsyncValue<void>> {
         notes: notes,
         receiveDate: receiveDate,
         sizeWeightsReceived: sizeWeightsReceived,
+        sizeJodiReceived: sizeJodiReceived,
       );
       // Refresh all affected providers
       ref.invalidate(activeWorkerTasksProvider(workerId));

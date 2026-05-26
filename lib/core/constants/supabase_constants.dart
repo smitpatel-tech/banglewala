@@ -26,4 +26,5 @@ class SupabaseConstants {
 
   // Storage
   static const String designPhotosBucket = 'design-photos';
+  static const String businessLogosBucket = 'business-logos';
 }

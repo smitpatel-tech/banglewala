@@ -14,25 +14,11 @@ class WorkersListScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final workersAsync = ref.watch(workersProvider);
+    final workersAsync = ref.watch(workersByStageProvider('raw_bangles'));
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
-      appBar: AppBar(
-        title: const Text(
-          'Karigar',
-          style: TextStyle(
-            color: Colors.black87,
-            fontWeight: FontWeight.w700,
-            fontSize: 24,
-            letterSpacing: -0.5,
-          ),
-        ),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        centerTitle: false,
-        iconTheme: const IconThemeData(color: Colors.black87),
-      ),
+      // AppBar removed since it's now handled by the parent TabBarView
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push('/manufacturing/workers/add'),
         backgroundColor: AppColors.primary,
@@ -55,7 +41,7 @@ class WorkersListScreen extends ConsumerWidget {
           }
 
           return RefreshIndicator(
-            onRefresh: () async => ref.invalidate(workersProvider),
+            onRefresh: () async => ref.invalidate(workersByStageProvider('raw_bangles')),
             child: ListView.builder(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
               itemCount: workers.length,

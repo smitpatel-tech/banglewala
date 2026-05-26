@@ -425,7 +425,7 @@ class HisabPdfService {
     // e.g. "2/2→450g  |  2/4→620g  |  2/6→800g"
     String? breakdownLine;
     final weights = transaction.sizeWeightsGiven;
-    final arrow = hasCustomFont ? '→' : ': ';
+    final arrow = hasCustomFont ? ' - ' : ': ';
     if (weights.isNotEmpty) {
       final sortedEntries = weights.entries.toList()
         ..sort((a, b) => a.key.compareTo(b.key));

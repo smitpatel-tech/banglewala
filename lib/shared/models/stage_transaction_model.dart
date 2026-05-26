@@ -26,6 +26,10 @@ class StageTransactionModel {
   final Map<String, double> sizeWeightsGiven;
   /// Per-size received weights in grams
   final Map<String, double> sizeWeightsReceived;
+  /// Per-size Jodi counts given, e.g. {"2/2": 120.5, "2/4": 85}
+  final Map<String, double> sizeJodiGiven;
+  /// Per-size Jodi counts received
+  final Map<String, double> sizeJodiReceived;
 
   const StageTransactionModel({
     required this.id,
@@ -52,6 +56,8 @@ class StageTransactionModel {
     this.receiveDate,
     this.sizeWeightsGiven = const {},
     this.sizeWeightsReceived = const {},
+    this.sizeJodiGiven = const {},
+    this.sizeJodiReceived = const {},
   });
 
   bool get isGive => transactionType == 'give';
@@ -128,6 +134,8 @@ class StageTransactionModel {
           : null,
       sizeWeightsGiven: _parseWeightMap(map['size_weights_given']),
       sizeWeightsReceived: _parseWeightMap(map['size_weights_received']),
+      sizeJodiGiven: _parseWeightMap(map['size_jodi_given']),
+      sizeJodiReceived: _parseWeightMap(map['size_jodi_received']),
     );
   }
 
@@ -156,5 +164,7 @@ class StageTransactionModel {
         if (receiveDate != null) 'receive_date': receiveDate!.toIso8601String(),
         if (sizeWeightsGiven.isNotEmpty) 'size_weights_given': sizeWeightsGiven,
         if (sizeWeightsReceived.isNotEmpty) 'size_weights_received': sizeWeightsReceived,
+        if (sizeJodiGiven.isNotEmpty) 'size_jodi_given': sizeJodiGiven,
+        if (sizeJodiReceived.isNotEmpty) 'size_jodi_received': sizeJodiReceived,
       };
 }

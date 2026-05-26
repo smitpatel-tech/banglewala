@@ -11,19 +11,19 @@ class HisabSubScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final workersAsync = ref.watch(workersProvider);
+    final workersAsync = ref.watch(workersByStageProvider('raw_bangles'));
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: Text('Karigar Hisab', style: AppTextStyles.headlineSmall),
-        backgroundColor: Colors.white,
-        elevation: 0,
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(color: AppColors.border, height: 1),
-        ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () {
+          ref.invalidate(workersByStageProvider('raw_bangles'));
+        },
+        backgroundColor: AppColors.primary,
+        mini: true,
+        child: const Icon(Icons.refresh, color: Colors.white),
       ),
+      // AppBar removed since it's now handled by the parent TabBarView
       body: workersAsync.when(
         data: (workers) {
           if (workers.isEmpty) {

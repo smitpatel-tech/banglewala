@@ -105,6 +105,7 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
 
     if (success && mounted) {
       ref.invalidate(workersProvider);
+      ref.invalidate(workersByStageProvider('raw_bangles'));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(

@@ -131,8 +131,8 @@ class MetalPurchasesScreen extends ConsumerWidget {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            _buildInfoColumn('Type', purchase.metalLabel),
-                            _buildInfoColumn('Weight', '${purchase.weightKg.toStringAsFixed(3)} kg'),
+                            _buildInfoColumn('Available', '${purchase.availableWeightKg.toStringAsFixed(3)} kg'),
+                            _buildInfoColumn('Total', '${purchase.weightKg.toStringAsFixed(3)} kg'),
                             _buildInfoColumn('Rate/kg', '₹${NumberFormat('#,##,##0').format(purchase.ratePerKg)}'),
                           ],
                         ),

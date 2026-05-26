@@ -83,6 +83,7 @@ class MetalPurchaseModel {
         'supplier_name': supplierName,
         'metal_type': metalType,
         'weight_kg': weightKg,
+        'available_weight_kg': availableWeightKg,
         'rate_per_kg': ratePerKg,
         if (billNumber != null) 'bill_number': billNumber,
         if (notes != null && notes!.isNotEmpty) 'notes': notes,

@@ -29,6 +29,7 @@ class StageTransactionRepository {
   Future<List<StageTransactionModel>> fetchAll({
     String? stage,
     String? transactionType,
+    String? status,
     DateTime? fromDate,
     DateTime? toDate,
     int limit = 100,
@@ -41,6 +42,9 @@ class StageTransactionRepository {
     if (stage != null) query = query.eq('stage', stage);
     if (transactionType != null) {
       query = query.eq('transaction_type', transactionType);
+    }
+    if (status != null) {
+      query = query.eq('status', status);
     }
     if (fromDate != null) {
       query = query.gte('transaction_date', fromDate.toIso8601String());
@@ -92,6 +96,7 @@ class StageTransactionRepository {
         .select('*, workers(name), designs(name_en, design_number, photo_url)')
         .eq('worker_id', workerId)
         .eq('transaction_type', 'give')
+        .eq('status', 'active')
         .isFilter('weight_received', null)
         .order('transaction_date', ascending: false);
 
@@ -111,6 +116,7 @@ class StageTransactionRepository {
     required String? notes,
     required DateTime receiveDate,
     Map<String, double> sizeWeightsReceived = const {},
+    Map<String, double> sizeJodiReceived = const {},
   }) async {
     final updateData = <String, dynamic>{
       'status': 'completed',
@@ -123,6 +129,9 @@ class StageTransactionRepository {
     };
     if (sizeWeightsReceived.isNotEmpty) {
       updateData['size_weights_received'] = sizeWeightsReceived;
+    }
+    if (sizeJodiReceived.isNotEmpty) {
+      updateData['size_jodi_received'] = sizeJodiReceived;
     }
 
     final response = await _client

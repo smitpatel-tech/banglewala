@@ -7,6 +7,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../shared/models/design_model.dart';
 import '../repositories/designs_repository.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 class EditDesignScreen extends ConsumerStatefulWidget {
   final DesignModel design;
@@ -242,9 +243,10 @@ class _EditDesignScreenState extends ConsumerState<EditDesignScreen> {
                           ? Stack(
                               fit: StackFit.expand,
                               children: [
-                                Image.network(existingPhotoUrl,
+                                CachedNetworkImage(
+                                    imageUrl: existingPhotoUrl,
                                     fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => const Icon(
+                                    errorWidget: (_, __, ___) => const Icon(
                                         Icons.broken_image,
                                         size: 48)),
                                 Positioned(

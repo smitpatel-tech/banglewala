@@ -1,6 +1,8 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:bangle_erp/shared/models/metal_purchase_model.dart';
 import 'package:bangle_erp/shared/models/karigar_metal_given_model.dart';
+import 'package:bangle_erp/shared/models/metal_ledger_model.dart';
+import 'package:bangle_erp/shared/models/scrap_log_model.dart';
 
 class MetalManagementRepository {
   final SupabaseClient _supabase;
@@ -24,21 +26,68 @@ class MetalManagementRepository {
   }
 
   Future<void> issueMetalToKarigar(KarigarMetalGivenModel issueRecord) async {
-    await _supabase
-        .from('karigar_metal_given')
-        .insert(issueRecord.toInsertMap());
+    await _supabase.rpc('issue_metal_to_karigar', params: {
+      'p_id': issueRecord.id,
+      'p_worker_id': issueRecord.workerId,
+      'p_date': issueRecord.date.toIso8601String().substring(0, 10),
+      'p_weight_kg': issueRecord.weightKg,
+      'p_purchase_ref_id': issueRecord.purchaseRefId,
+      'p_notes': issueRecord.notes,
+      'p_created_by': issueRecord.createdBy,
+    });
   }
 
-  Future<List<KarigarMetalGivenModel>> getKarigarMetalLedger(String workerId) async {
-    final response = await _supabase
+  Future<List<MetalLedgerEntry>> getKarigarMetalLedger(String workerId) async {
+    // 1. Fetch metal issued to karigar (Credits)
+    final issuesResponse = await _supabase
         .from('karigar_metal_given')
         .select()
-        .eq('worker_id', workerId)
-        .order('date', ascending: false);
+        .eq('worker_id', workerId);
 
-    return (response as List)
-        .map((e) => KarigarMetalGivenModel.fromMap(e as Map<String, dynamic>))
-        .toList();
+    // 2. Fetch raw bangles work given (Debits) - excluding cancelled tasks
+    final workGivenResponse = await _supabase
+        .from('stage_transactions')
+        .select('id, transaction_date, weight_given, notes, designs(design_number, name_en)')
+        .eq('worker_id', workerId)
+        .eq('stage', 'raw_bangles')
+        .eq('transaction_type', 'give')
+        .neq('status', 'cancelled');
+
+    final List<MetalLedgerEntry> ledger = [];
+
+    // Parse issues
+    for (final issue in (issuesResponse as List)) {
+      ledger.add(MetalLedgerEntry(
+        id: issue['id'] as String,
+        date: DateTime.parse(issue['date'] as String),
+        weightKg: double.parse(issue['weight_kg'].toString()),
+        isCredit: true,
+        description: 'Metal Issued',
+        notes: issue['notes'] as String?,
+      ));
+    }
+
+    // Parse debits (from work given)
+    for (final work in (workGivenResponse as List)) {
+      final designNumber = work['designs']?['design_number'] as String?;
+      final designName = work['designs']?['name_en'] as String?;
+      final designStr = [designNumber, designName].where((s) => s != null && s.isNotEmpty).join(' - ');
+      final desc = designStr.isNotEmpty ? 'Batch Given ($designStr)' : 'Batch Given';
+
+      ledger.add(MetalLedgerEntry(
+        id: work['id'] as String,
+        date: DateTime.parse(work['transaction_date'] as String),
+        weightKg: ((work['weight_given'] as num?)?.toDouble() ?? 0.0) / 1000.0, // convert grams to kg
+        isCredit: false,
+        description: desc,
+        notes: work['notes'] as String?,
+      ));
+    }
+
+    // Sort by date descending
+    ledger.sort((a, b) => b.date.compareTo(a.date));
+
+    return ledger;
   }
 
   Future<double> fetchKarigarMetalBalance(String workerId) async {
@@ -73,5 +122,15 @@ class MetalManagementRepository {
         .from('stage_transactions')
         .update({'status': 'cancelled'})
         .eq('id', transactionId);
+  }
+
+  Future<List<ScrapLogModel>> fetchScrapLogs() async {
+    final response = await _supabase
+        .from('scrap_log')
+        .select('*, designs(name_en, design_number, photo_url)')
+        .order('date', ascending: false);
+    return (response as List)
+        .map((e) => ScrapLogModel.fromMap(e as Map<String, dynamic>))
+        .toList();
   }
 }
