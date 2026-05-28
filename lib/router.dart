@@ -25,6 +25,10 @@ import '../shared/models/design_model.dart';
 import '../features/manufacturing/screens/workers_list_screen.dart';
 import '../features/settings/screens/settings_home_screen.dart';
 import '../features/settings/screens/business_profile_screen.dart';
+import '../features/dashboard/screens/dashboard_home_screen.dart';
+import '../features/dashboard/screens/dashboard_batches_screen.dart';
+import '../features/dashboard/screens/batch_timeline_screen.dart';
+import '../features/dashboard/models/batch_tracking_model.dart';
 import '../shared/widgets/app_shell.dart';
 // ── Polish Section ─────────────────────────────────────────────────────────
 import '../features/polish/screens/polish_home_screen.dart';
@@ -38,7 +42,14 @@ import '../features/gold/screens/gold_give_work_screen.dart';
 import '../features/gold/screens/gold_receive_work_screen.dart';
 import '../features/gold/screens/gold_hisab_detail_screen.dart';
 import '../features/gold/screens/gold_karigar_form_screen.dart';
-
+// ── Mena Section ────────────────────────────────────────────────────────────
+import '../features/mena/screens/mena_home_screen.dart';
+import '../features/mena/screens/mena_give_work_screen.dart';
+import '../features/mena/screens/mena_receive_work_screen.dart';
+import '../features/mena/screens/mena_hisab_detail_screen.dart';
+import '../features/mena/screens/mena_karigar_form_screen.dart';
+// ── Packaging Section ───────────────────────────────────────────────────────
+import '../features/packaging/screens/packaging_home_screen.dart';
 /// Creates the GoRouter instance. Placed in a Riverpod provider so it can
 /// react to auth state changes via [refreshListenable].
 final routerProvider = Provider<GoRouter>((ref) {
@@ -71,14 +82,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         return isOnLogin ? null : '/login';
       }
 
-      // Authenticated + on login → go to manufacturing
-      if (isOnLogin) return '/manufacturing';
+      // Authenticated + on login → go to dashboard
+      if (isOnLogin) return '/dashboard';
 
       // Manager trying to access owner-only routes → redirect
       if (!isOwner) {
         final path = state.uri.path;
         if (path.startsWith('/billing') || path.startsWith('/settings')) {
-          return '/manufacturing';
+          return '/dashboard';
         }
       }
 
@@ -105,6 +116,25 @@ final routerProvider = Provider<GoRouter>((ref) {
       ShellRoute(
         builder: (context, state, child) => AppShell(child: child),
         routes: [
+          GoRoute(
+            path: '/dashboard',
+            pageBuilder: (context, state) => const NoTransitionPage(
+              child: DashboardHomeScreen(),
+            ),
+            routes: [
+              GoRoute(
+                path: 'batches',
+                builder: (context, state) => const DashboardBatchesScreen(),
+              ),
+              GoRoute(
+                path: 'batch/:id',
+                builder: (context, state) {
+                  final batch = state.extra as BatchTrackingModel;
+                  return BatchTimelineScreen(batch: batch);
+                },
+              ),
+            ],
+          ),
           GoRoute(
             path: '/manufacturing',
             pageBuilder: (context, state) => NoTransitionPage(
@@ -243,6 +273,45 @@ final routerProvider = Provider<GoRouter>((ref) {
                     },
                   ),
                 ],
+              ),
+              // ── Mena ────────────────────────────────────────────────────────
+              GoRoute(
+                path: 'mena',
+                builder: (context, state) => const MenaHomeScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'give-work',
+                    builder: (context, state) => const MenaGiveWorkScreen(),
+                  ),
+                  GoRoute(
+                    path: 'receive-work',
+                    builder: (context, state) => const MenaReceiveWorkScreen(),
+                  ),
+                  GoRoute(
+                    path: 'hisab/:workerId',
+                    builder: (context, state) {
+                      final workerId = state.pathParameters['workerId']!;
+                      final extra = state.extra as Map<String, dynamic>? ?? {};
+                      return MenaHisabDetailScreen(
+                        workerId: workerId,
+                        hisabMonth: extra['hisabMonth'] as String? ?? '',
+                        workerName: extra['workerName'] as String?,
+                      );
+                    },
+                  ),
+                  GoRoute(
+                    path: 'karigar/add',
+                    builder: (context, state) {
+                      final worker = state.extra as WorkerModel?;
+                      return MenaKarigarFormScreen(worker: worker);
+                    },
+                  ),
+                ],
+              ),
+              // ── Packaging ───────────────────────────────────────────────────
+              GoRoute(
+                path: 'packaging',
+                builder: (context, state) => const PackagingHomeScreen(),
               ),
             ],
           ),

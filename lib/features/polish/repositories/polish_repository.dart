@@ -55,7 +55,7 @@ class PolishRepository {
     // 1. All completed raw_bangles give-transactions (source batches)
     final rawData = await _client
         .from(_stTbl)
-        .select('*, designs(name_en, design_number, photo_url)')
+        .select('*, designs(name_en, design_number, photo_url), size_jodi_received')
         .eq('stage', 'raw_bangles')
         .eq('transaction_type', 'give')
         .eq('status', 'completed')
@@ -69,7 +69,7 @@ class PolishRepository {
     // 2. All polish assignments referencing those batches
     final assignData = await _client
         .from(_stTbl)
-        .select('source_batch_id, size_weights_given, size_weights_received, weight_received, status')
+        .select('source_batch_id, size_weights_given, size_weights_received, size_jodi_given, weight_received, status')
         .eq('stage', 'polish')
         .eq('transaction_type', 'give')
         .inFilter('source_batch_id', batchIds);
@@ -87,6 +87,7 @@ class PolishRepository {
       final id          = r['id'] as String;
       final designs     = r['designs'] as Map<String, dynamic>?;
       final srcWeights  = _parseJsonMap(r['size_weights_received']);
+      final srcJodis    = _parseDoubleMap(r['size_jodi_received']);
       final totalW      = _toDouble(r['weight_received']) ?? 0;
 
       // Aggregate assigned & received per size from polish assignments
@@ -125,6 +126,7 @@ class PolishRepository {
         receivedIntoPolishAt: DateTime.parse(r['transaction_date'] as String),
         totalWeightGrams:     totalW,
         sourceSizeWeights:    srcWeights,
+        sourceSizeJodis:      srcJodis,
         assignedSizeWeights:  assigned,
         receivedSizeWeights:  received,
         assignedSizeJodis:    jodis,

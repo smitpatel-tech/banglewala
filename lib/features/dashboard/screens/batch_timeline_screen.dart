@@ -1,0 +1,769 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_text_styles.dart';
+import '../models/batch_tracking_model.dart';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// BatchTimelineScreen
+// ─────────────────────────────────────────────────────────────────────────────
+
+class BatchTimelineScreen extends StatelessWidget {
+  final BatchTrackingModel batch;
+
+  const BatchTimelineScreen({super.key, required this.batch});
+
+  @override
+  Widget build(BuildContext context) {
+    final isSplit = batch.polishEntries.length > 1 ||
+        batch.goldEntries.length > 1 ||
+        batch.menaEntries.length > 1;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF5F6FA),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              batch.batchLabel,
+              style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 18,
+                  color: AppColors.primary),
+            ),
+            if (batch.designName != null)
+              Text(batch.designName!,
+                  style: const TextStyle(
+                      fontSize: 13, color: AppColors.textSecondary)),
+          ],
+        ),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Summary card
+            _SummaryCard(batch: batch),
+            const SizedBox(height: 24),
+
+            // Journey header
+            Row(
+              children: [
+                const Icon(Icons.route_rounded, size: 18, color: AppColors.primary),
+                const SizedBox(width: 6),
+                Text('Batch Journey',
+                    style: AppTextStyles.titleMedium
+                        .copyWith(fontWeight: FontWeight.w800)),
+                if (isSplit) ...[
+                  const SizedBox(width: 8),
+                  _chip('Split Batch', AppColors.warning),
+                ],
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // ── Raw Stage – always full width ─────────────────────────────
+            _StageRow(
+              stageName: 'Raw Bangles',
+              stageIcon: Icons.lens_blur_rounded,
+              stageColor: AppColors.stageRaw,
+              entries: [
+                StageEntry(
+                  id: batch.masterBatchId,
+                  workerName: batch.rawWorkerName,
+                  status: batch.rawStatus ?? 'active',
+                  weightGiven: batch.rawWeightGiven,
+                  weightReceived: batch.rawWeightReceived,
+                  givenDate: batch.rawGivenDate,
+                  receiveDate: batch.rawReceiveDate,
+                ),
+              ],
+            ),
+
+            // ── Polish Stage ──────────────────────────────────────────────
+            if (batch.polishEntries.isEmpty)
+              _PendingRow(label: 'Polish', color: AppColors.stagePolish)
+            else
+              _StageRow(
+                stageName: 'Polish',
+                stageIcon: Icons.auto_awesome_rounded,
+                stageColor: AppColors.stagePolish,
+                entries: batch.polishEntries,
+              ),
+
+            // ── Gold Stage ────────────────────────────────────────────────
+            if (batch.goldEntries.isEmpty)
+              _PendingRow(label: 'Gold', color: AppColors.stageGold)
+            else
+              _StageRow(
+                stageName: 'Gold',
+                stageIcon: Icons.workspace_premium_rounded,
+                stageColor: AppColors.stageGold,
+                entries: batch.goldEntries,
+              ),
+
+            // ── Mena Stage ────────────────────────────────────────────────
+            if (batch.menaEntries.isEmpty)
+              _PendingRow(label: 'Mena', color: AppColors.stageMena)
+            else
+              _StageRow(
+                stageName: 'Mena',
+                stageIcon: Icons.format_paint_rounded,
+                stageColor: AppColors.stageMena,
+                entries: batch.menaEntries,
+              ),
+
+            // ── Packaging – always pending for now ────────────────────────
+            _PendingRow(label: 'Packaging', color: const Color(0xFF0891B2)),
+
+            const SizedBox(height: 32),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _chip(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(text,
+          style: TextStyle(
+              fontSize: 11, color: color, fontWeight: FontWeight.bold)),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _StageRow — connector + header + horizontal entry cards
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _StageRow extends StatelessWidget {
+  final String stageName;
+  final IconData stageIcon;
+  final Color stageColor;
+  final List<StageEntry> entries;
+
+  const _StageRow({
+    required this.stageName,
+    required this.stageIcon,
+    required this.stageColor,
+    required this.entries,
+  });
+
+  bool get isSplit => entries.length > 1;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        // ── Down connector ────────────────────────────────────────────────
+        _VertConnector(color: stageColor),
+
+        // ── Stage header ──────────────────────────────────────────────────
+        Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration:
+                  BoxDecoration(color: stageColor, shape: BoxShape.circle),
+              child: Icon(stageIcon, color: Colors.white, size: 16),
+            ),
+            const SizedBox(width: 8),
+            Text(stageName,
+                style: AppTextStyles.titleMedium
+                    .copyWith(fontWeight: FontWeight.w700)),
+            if (isSplit) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: stageColor.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text('${entries.length}×',
+                    style: TextStyle(
+                        fontSize: 11,
+                        color: stageColor,
+                        fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ],
+        ),
+
+        const SizedBox(height: 8),
+
+        // ── Cards ─────────────────────────────────────────────────────────
+        if (!isSplit)
+          // Single entry — full width
+          Padding(
+            padding: const EdgeInsets.only(left: 16),
+            child: _EntryCard(
+              entry: entries.first,
+              color: stageColor,
+            ),
+          )
+        else
+          // Multiple entries — horizontal split, each with its own line
+          Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: _SplitBranchRow(entries: entries, color: stageColor),
+          ),
+      ],
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _SplitBranchRow — horizontal split with branching lines
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _SplitBranchRow extends StatelessWidget {
+  final List<StageEntry> entries;
+  final Color color;
+
+  const _SplitBranchRow({required this.entries, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        // Horizontal branching line
+        CustomPaint(
+          size: const Size(double.infinity, 20),
+          painter: _BranchLinePainter(
+            branchCount: entries.length,
+            color: color,
+          ),
+        ),
+        // Side-by-side cards with individual downward connectors
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: List.generate(entries.length, (i) {
+            return Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: i == 0 ? 0 : 4,
+                  right: i == entries.length - 1 ? 0 : 4,
+                ),
+                child: Column(
+                  children: [
+                    _EntryCard(
+                      entry: entries[i],
+                      color: color,
+                      branchIndex: i + 1,
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ),
+      ],
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _EntryCard — expandable card for a single stage entry
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _EntryCard extends StatefulWidget {
+  final StageEntry entry;
+  final Color color;
+  final int? branchIndex;
+
+  const _EntryCard({
+    required this.entry,
+    required this.color,
+    this.branchIndex,
+  });
+
+  @override
+  State<_EntryCard> createState() => _EntryCardState();
+}
+
+class _EntryCardState extends State<_EntryCard>
+    with SingleTickerProviderStateMixin {
+  bool _expanded = false;
+  late final AnimationController _ctrl;
+  late final Animation<double> _arrow;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 250));
+    _arrow = Tween<double>(begin: 0, end: 0.5).animate(
+        CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _toggle() {
+    setState(() => _expanded = !_expanded);
+    _expanded ? _ctrl.forward() : _ctrl.reverse();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final e = widget.entry;
+    final color = widget.color;
+    final isCompleted = e.isCompleted;
+
+    return GestureDetector(
+      onTap: _toggle,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: _expanded ? color : AppColors.border,
+            width: _expanded ? 1.5 : 1,
+          ),
+          boxShadow: _expanded
+              ? [
+                  BoxShadow(
+                    color: color.withValues(alpha: 0.12),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  )
+                ]
+              : [],
+        ),
+        child: Column(
+          children: [
+            // ── Header (always visible) ──────────────────────────────────
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                children: [
+                  if (widget.branchIndex != null) ...[
+                    Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.15),
+                          shape: BoxShape.circle),
+                      child: Center(
+                        child: Text('${widget.branchIndex}',
+                            style: TextStyle(
+                                fontSize: 11,
+                                color: color,
+                                fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Expanded(
+                    child: Text(
+                      e.workerName ?? 'Unknown',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 13),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  // Status dot
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: isCompleted ? AppColors.success : AppColors.warning,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  RotationTransition(
+                    turns: _arrow,
+                    child: Icon(Icons.keyboard_arrow_down_rounded,
+                        size: 20, color: color),
+                  ),
+                ],
+              ),
+            ),
+
+            // ── Weight preview (always visible) ──────────────────────────
+            Padding(
+              padding: const EdgeInsets.only(left: 12, right: 12, bottom: 10),
+              child: Row(
+                children: [
+                  _miniChip(
+                      '${e.weightGiven?.toStringAsFixed(1) ?? '—'}g', color),
+                  if (isCompleted && e.weightReceived != null) ...[
+                    const SizedBox(width: 6),
+                    const Icon(Icons.arrow_forward_rounded,
+                        size: 12, color: AppColors.textSecondary),
+                    const SizedBox(width: 6),
+                    _miniChip(
+                        '${e.weightReceived!.toStringAsFixed(1)}g',
+                        AppColors.success),
+                  ],
+                ],
+              ),
+            ),
+
+            // ── Expandable detail ─────────────────────────────────────────
+            AnimatedCrossFade(
+              firstChild: const SizedBox.shrink(),
+              secondChild: _DetailPanel(entry: e, color: color),
+              crossFadeState: _expanded
+                  ? CrossFadeState.showSecond
+                  : CrossFadeState.showFirst,
+              duration: const Duration(milliseconds: 250),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _miniChip(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(text,
+          style: TextStyle(
+              fontSize: 11, color: color, fontWeight: FontWeight.w700)),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _DetailPanel — expanded content inside an entry card
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _DetailPanel extends StatelessWidget {
+  final StageEntry entry;
+  final Color color;
+
+  const _DetailPanel({required this.entry, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final e = entry;
+    final isCompleted = e.isCompleted;
+    final loss = (e.weightGiven != null && e.weightReceived != null)
+        ? e.weightGiven! - e.weightReceived!
+        : null;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Divider(color: color.withValues(alpha: 0.2), height: 1),
+          const SizedBox(height: 10),
+
+          _row('Given', e.weightGiven, e.givenDate, color),
+
+          if (isCompleted && e.weightReceived != null) ...[
+            const SizedBox(height: 8),
+            _row('Received', e.weightReceived, e.receiveDate, AppColors.success),
+          ] else if (!isCompleted) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Icon(Icons.hourglass_top_rounded,
+                    size: 13, color: AppColors.warning),
+                const SizedBox(width: 4),
+                Text('Work in progress',
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.warning,
+                        fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ],
+
+          if (loss != null && loss.abs() > 0.001) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: loss > 0
+                    ? AppColors.error.withValues(alpha: 0.08)
+                    : AppColors.success.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    loss > 0 ? Icons.trending_down_rounded : Icons.trending_up_rounded,
+                    size: 14,
+                    color: loss > 0 ? AppColors.error : AppColors.success,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${loss > 0 ? 'Loss' : 'Gain'}: ${loss > 0 ? '-' : '+'}${loss.abs().toStringAsFixed(2)}g',
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color:
+                            loss > 0 ? AppColors.error : AppColors.success),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _row(String label, double? weight, DateTime? date, Color color) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 58,
+          child: Text(label,
+              style: const TextStyle(
+                  fontSize: 11, color: AppColors.textSecondary)),
+        ),
+        Text(
+          weight != null ? '${weight.toStringAsFixed(2)}g' : '—',
+          style: TextStyle(
+              fontSize: 13, fontWeight: FontWeight.bold, color: color),
+        ),
+        const Spacer(),
+        if (date != null)
+          Text(
+            DateFormat('d MMM, h:mm a').format(date),
+            style: const TextStyle(
+                fontSize: 10, color: AppColors.textSecondary),
+          ),
+      ],
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _PendingRow — greyed-out "not started" stage
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _PendingRow extends StatelessWidget {
+  final String label;
+  final Color color;
+
+  const _PendingRow({required this.label, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        _VertConnector(color: AppColors.border),
+        Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.border, width: 2),
+                color: Colors.white,
+              ),
+              child: const Icon(Icons.hourglass_empty_rounded,
+                  size: 14, color: AppColors.border),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '$label — Pending',
+              style: const TextStyle(
+                  fontSize: 14,
+                  color: AppColors.textSecondary,
+                  fontWeight: FontWeight.w500),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _VertConnector — thin vertical line between stages
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _VertConnector extends StatelessWidget {
+  final Color color;
+  const _VertConnector({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 15),
+      child: Container(
+        width: 2,
+        height: 20,
+        color: color,
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _BranchLinePainter — draws horizontal T-branching lines
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _BranchLinePainter extends CustomPainter {
+  final int branchCount;
+  final Color color;
+
+  const _BranchLinePainter({required this.branchCount, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke;
+
+    final cx = size.width / 2;
+    final slotW = size.width / branchCount;
+
+    // Vertical drop from top center
+    canvas.drawLine(
+      Offset(cx, 0),
+      Offset(cx, size.height / 2),
+      paint,
+    );
+
+    // Horizontal bar connecting all branch tops
+    final firstCx = slotW / 2;
+    final lastCx = slotW * (branchCount - 1) + slotW / 2;
+
+    canvas.drawLine(
+      Offset(firstCx, size.height / 2),
+      Offset(lastCx, size.height / 2),
+      paint,
+    );
+
+    // Vertical drops to each branch
+    for (int i = 0; i < branchCount; i++) {
+      final x = slotW * i + slotW / 2;
+      canvas.drawLine(
+        Offset(x, size.height / 2),
+        Offset(x, size.height),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BranchLinePainter old) =>
+      old.branchCount != branchCount || old.color != color;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _SummaryCard — top summary panel
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _SummaryCard extends StatelessWidget {
+  final BatchTrackingModel batch;
+  const _SummaryCard({required this.batch});
+
+  @override
+  Widget build(BuildContext context) {
+    final stage = batch.currentStage;
+    final stageColor = _stageColor(stage);
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            stageColor.withValues(alpha: 0.15),
+            stageColor.withValues(alpha: 0.05)
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border:
+            Border.all(color: stageColor.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          _statCol('Current Stage', _stageName(stage), stageColor),
+          Container(
+              width: 1, height: 40, color: stageColor.withValues(alpha: 0.2)),
+          _statCol(
+            'Weight',
+            batch.currentWeight != null
+                ? '${batch.currentWeight!.toStringAsFixed(2)}g'
+                : '—',
+            AppColors.textPrimary,
+          ),
+          Container(
+              width: 1, height: 40, color: stageColor.withValues(alpha: 0.2)),
+          _statCol(
+              'Splits',
+              '${batch.polishEntries.isEmpty ? 1 : batch.polishEntries.length}×',
+              AppColors.primary),
+        ],
+      ),
+    );
+  }
+
+  Widget _statCol(String label, String value, Color valueColor) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(label,
+              style: const TextStyle(
+                  fontSize: 10, color: AppColors.textSecondary),
+              textAlign: TextAlign.center),
+          const SizedBox(height: 4),
+          Text(value,
+              style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: valueColor),
+              textAlign: TextAlign.center),
+        ],
+      ),
+    );
+  }
+
+  Color _stageColor(TrackingStage s) {
+    switch (s) {
+      case TrackingStage.raw: return AppColors.stageRaw;
+      case TrackingStage.polish: return AppColors.stagePolish;
+      case TrackingStage.gold: return AppColors.stageGold;
+      case TrackingStage.mena: return AppColors.stageMena;
+      case TrackingStage.packaging: return const Color(0xFF0891B2);
+      case TrackingStage.inventory: return AppColors.success;
+    }
+  }
+
+  String _stageName(TrackingStage s) {
+    switch (s) {
+      case TrackingStage.raw: return 'Raw';
+      case TrackingStage.polish: return 'Polish';
+      case TrackingStage.gold: return 'Gold';
+      case TrackingStage.mena: return 'Mena';
+      case TrackingStage.packaging: return 'Packaging';
+      case TrackingStage.inventory: return '✓ Done';
+    }
+  }
+}

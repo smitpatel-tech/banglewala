@@ -60,8 +60,14 @@ class _PolishGiveWorkScreenState extends ConsumerState<PolishGiveWorkScreen> {
       if (batch != null) {
         for (final size in batch.remainingSizeWeights.keys) {
           if ((batch.remainingSizeWeights[size] ?? 0) > 0) {
-            _sizeCtrl[size] = TextEditingController();
-            _jodiCtrl[size] = TextEditingController();
+            final weight = batch.remainingSizeWeights[size] ?? 0;
+            final jodi = batch.remainingSizeJodis[size] ?? 0;
+            _sizeCtrl[size] = TextEditingController(
+              text: weight.toStringAsFixed(2).replaceAll(RegExp(r'\.00$'), ''),
+            );
+            _jodiCtrl[size] = TextEditingController(
+              text: jodi > 0 ? jodi.toStringAsFixed(2).replaceAll(RegExp(r'\.00$'), '') : '',
+            );
           }
         }
       }

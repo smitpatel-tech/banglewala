@@ -406,11 +406,23 @@ class _RejectionCard extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       elevation: 0,
       color: Colors.white,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          showModalBottomSheet(
+            context: context,
+            isScrollControlled: true,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            ),
+            builder: (ctx) => _RejectionDetailSheet(tx: tx),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
             // Header row
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -534,57 +546,122 @@ class _RejectionCard extends StatelessWidget {
                 ),
               ),
             ],
-
-            // Per-size rejection breakdown
-            if (tx.sizeRejectionJodi.isNotEmpty ||
-                tx.sizeRejectionBangles.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Text('Rejection Breakdown',
-                  style: AppTextStyles.labelSmall
-                      .copyWith(color: AppColors.textSecondary)),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: _buildSizeChips(tx),
-              ),
-            ],
           ],
         ),
       ),
+      ),
     );
   }
+}
 
-  List<Widget> _buildSizeChips(PolishTransactionModel tx) {
+// ─── Rejection Detail Sheet ───────────────────────────────────────────────────
+class _RejectionDetailSheet extends StatelessWidget {
+  final PolishTransactionModel tx;
+  const _RejectionDetailSheet({required this.tx});
+
+  @override
+  Widget build(BuildContext context) {
     final sizes = <String>{
       ...tx.sizeRejectionJodi.keys,
       ...tx.sizeRejectionBangles.keys,
-    };
+    }.toList()..sort();
 
-    return sizes.map((size) {
-      final jodi    = tx.sizeRejectionJodi[size] ?? 0;
-      final bangles = tx.sizeRejectionBangles[size] ?? 0;
-      final label   = size +
-          (jodi > 0 ? ': ${jodi}J' : '') +
-          (bangles > 0 ? '+${bangles}p' : '');
-
-      return Container(
-        padding:
-            const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: Colors.orange.shade50,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.orange.shade200),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-              color: Colors.orange.shade800,
-              fontSize: 12,
-              fontWeight: FontWeight.w600),
-        ),
-      );
-    }).toList();
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(context).padding.bottom + 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 20),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade300,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          Text('Rejection Details', style: AppTextStyles.titleLarge),
+          const SizedBox(height: 16),
+          
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.orange.shade50,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.orange.shade200),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Total Weight', style: TextStyle(color: Colors.orange.shade800, fontSize: 13)),
+                    const SizedBox(height: 4),
+                    Text('${tx.rejectionWeightGrams.toStringAsFixed(2)}g',
+                        style: TextStyle(color: Colors.orange.shade900, fontSize: 18, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+                Icon(Icons.monitor_weight_outlined, color: Colors.orange.shade400, size: 32),
+              ],
+            ),
+          ),
+          
+          if (sizes.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            Text('Size Breakdown', style: AppTextStyles.titleMedium),
+            const SizedBox(height: 12),
+            Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: AppColors.border),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade50,
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(flex: 2, child: Text('Size', style: AppTextStyles.labelSmall.copyWith(fontWeight: FontWeight.bold))),
+                        Expanded(flex: 3, child: Text('Jodi', style: AppTextStyles.labelSmall.copyWith(fontWeight: FontWeight.bold), textAlign: TextAlign.center)),
+                        Expanded(flex: 3, child: Text('Bangles', style: AppTextStyles.labelSmall.copyWith(fontWeight: FontWeight.bold), textAlign: TextAlign.right)),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  ...sizes.map((size) {
+                    final jodi = tx.sizeRejectionJodi[size] ?? 0;
+                    final bangles = tx.sizeRejectionBangles[size] ?? 0;
+                    return Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          child: Row(
+                            children: [
+                              Expanded(flex: 2, child: Text(size, style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w600))),
+                              Expanded(flex: 3, child: Text(jodi > 0 ? jodi.toString() : '-', style: AppTextStyles.bodyMedium, textAlign: TextAlign.center)),
+                              Expanded(flex: 3, child: Text(bangles > 0 ? bangles.toString() : '-', style: AppTextStyles.bodyMedium, textAlign: TextAlign.right)),
+                            ],
+                          ),
+                        ),
+                        if (size != sizes.last) const Divider(height: 1),
+                      ],
+                    );
+                  }),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 
@@ -718,11 +795,23 @@ class _ScrapCard extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       elevation: 0,
       color: Colors.white,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          showModalBottomSheet(
+            context: context,
+            isScrollControlled: true,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            ),
+            builder: (ctx) => _ScrapDetailSheet(log: log),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -802,6 +891,104 @@ class _ScrapCard extends StatelessWidget {
           ],
         ),
       ),
+      ),
     );
   }
 }
+
+// ─── Scrap Detail Sheet ───────────────────────────────────────────────────────
+class _ScrapDetailSheet extends StatelessWidget {
+  final ScrapLogModel log;
+  const _ScrapDetailSheet({required this.log});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(context).padding.bottom + 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 20),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade300,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          Text('Scrap Details', style: AppTextStyles.titleLarge),
+          const SizedBox(height: 16),
+          
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.grey.shade100,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.grey.shade300),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Total Weight', style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
+                    const SizedBox(height: 4),
+                    Text('${(log.weightKg * 1000).toStringAsFixed(2)}g',
+                        style: TextStyle(color: Colors.grey.shade900, fontSize: 18, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+                Icon(Icons.scale_outlined, color: Colors.grey.shade400, size: 32),
+              ],
+            ),
+          ),
+          
+          if (log.jodiCount > 0) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.blue.shade50,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.blue.shade100),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Total Jodi', style: TextStyle(color: Colors.blue.shade700, fontSize: 13)),
+                      const SizedBox(height: 4),
+                      Text('${log.jodiCount}',
+                          style: TextStyle(color: Colors.blue.shade900, fontSize: 18, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                  Icon(Icons.scatter_plot_outlined, color: Colors.blue.shade400, size: 32),
+                ],
+              ),
+            ),
+          ],
+          
+          if (log.notes != null && log.notes!.isNotEmpty) ...[
+             const SizedBox(height: 24),
+             Text('Notes', style: AppTextStyles.titleMedium),
+             const SizedBox(height: 8),
+             Text(log.notes!, style: AppTextStyles.bodyMedium),
+          ],
+          
+          const SizedBox(height: 16),
+          Text(
+            '* Size-wise breakdown is not tracked for scrap metal.',
+            style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary, fontStyle: FontStyle.italic),
+          )
+        ],
+      ),
+    );
+  }
+}
+

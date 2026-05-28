@@ -8,6 +8,8 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../features/auth/providers/auth_provider.dart';
 import '../../../shared/models/worker_model.dart';
+import '../../../shared/models/design_model.dart';
+import '../../../features/inventory/repositories/designs_repository.dart';
 import '../models/gold_models.dart';
 import '../providers/gold_providers.dart';
 import '../utils/gold_calculations.dart';
@@ -27,6 +29,7 @@ class _GoldReceiveWorkScreenState
   // ── Selections ─────────────────────────────────────────────────────────────
   WorkerModel?             _selectedWorker;
   GoldTransactionModel?    _selectedAssignment;
+  DesignModel?             _designModel;
   DateTime                 _receiveDate = DateTime.now();
 
   // ── Controllers ────────────────────────────────────────────────────────────
@@ -54,7 +57,7 @@ class _GoldReceiveWorkScreenState
   }
 
   // ─── When assignment selected ──────────────────────────────────────────────
-  void _onAssignmentSelected(GoldTransactionModel? tx) {
+  Future<void> _onAssignmentSelected(GoldTransactionModel? tx) async {
     for (final c in _rejJodiCtrl.values) c.dispose();
     for (final c in _rejBanglesCtrl.values) c.dispose();
     _rejJodiCtrl.clear();
@@ -62,6 +65,7 @@ class _GoldReceiveWorkScreenState
 
     setState(() {
       _selectedAssignment   = tx;
+      _designModel          = null;
       _sizeRejectionWeights = {};
       _rejWtOverrideCtrl.clear();
       if (tx != null) {
@@ -72,6 +76,8 @@ class _GoldReceiveWorkScreenState
         // Default received weight: given weight * 1.09 (gold weight gain)
         final defaultRcv = tx.weightGiven * kGoldWeightGainFactor;
         _receivedWtCtrl.text = defaultRcv.toStringAsFixed(2);
+        // Auto-calc rejection from default received weight
+        _recalcRejectionFromWeight(defaultRcv, tx.weightGiven * kGoldWeightGainFactor);
         // Build rejection controllers for each size
         for (final size in tx.sizeWeightsGiven.keys) {
           _rejJodiCtrl[size]    = TextEditingController(text: '0');
@@ -79,10 +85,31 @@ class _GoldReceiveWorkScreenState
         }
       }
     });
+
+    if (tx?.designId != null) {
+      try {
+        final repo = ref.read(designsRepositoryProvider);
+        final designs = await repo.getCachedDesigns();
+        final d = designs.firstWhere((d) => d.id == tx!.designId,
+            orElse: () => designs.first);
+        if (mounted) {
+          setState(() {
+            _designModel = d.id == tx!.designId ? d : null;
+            _recalcRejection();
+          });
+        }
+      } catch (_) {}
+    }
   }
 
-  // ─── Rejection weight recalculation ───────────────────────────────────────
-  /// Rejection weight per piece is proportional: given weight / total jodi count
+  // ─── Auto-calculate rejection weight from received weight ────────────────
+  /// Rejection = expected - actual (clamped to >= 0). Editable by user.
+  void _recalcRejectionFromWeight(double receivedGrams, double expectedGrams) {
+    final diff = (expectedGrams - receivedGrams).clamp(0.0, double.infinity);
+    _rejWtOverrideCtrl.text = diff.toStringAsFixed(2);
+  }
+
+  // ─── Rejection weight recalculation (piece-wise) ───────────────────────
   void _recalcRejection() {
     final tx = _selectedAssignment;
     if (tx == null) return;
@@ -97,10 +124,20 @@ class _GoldReceiveWorkScreenState
     for (final size in _rejJodiCtrl.keys) {
       final jodiCount    = int.tryParse(_rejJodiCtrl[size]!.text) ?? 0;
       final bangles      = int.tryParse(_rejBanglesCtrl[size]!.text) ?? 0;
-      // 2 bangles ≈ 1 jodi
-      final effectiveJodi = jodiCount + (bangles / 2.0);
-      // rejection weight proportional to jodi count
-      result[size] = effectiveJodi * wtPerJodi;
+      final piecesPerSet = _designModel?.setSize ?? 2;
+      
+      if (_designModel != null) {
+        final totalPieces  = (jodiCount * piecesPerSet) + bangles;
+        final rawUnitWt    = _designModel!.weightForSize(size);
+        final pieceWt      = piecesPerSet > 0 ? (rawUnitWt / piecesPerSet) : 0.0;
+        final goldedWt     = pieceWt * 0.96 * 1.09;
+        result[size]       = totalPieces * goldedWt;
+      } else {
+        // Fallback: 2 bangles ≈ 1 jodi
+        final effectiveJodi = jodiCount + (bangles / 2.0);
+        // rejection weight proportional to jodi count
+        result[size] = effectiveJodi * wtPerJodi;
+      }
     }
 
     setState(() {
@@ -122,7 +159,8 @@ class _GoldReceiveWorkScreenState
     for (final size in _rejJodiCtrl.keys) {
       final jodi    = int.tryParse(_rejJodiCtrl[size]!.text) ?? 0;
       final bangles = int.tryParse(_rejBanglesCtrl[size]!.text) ?? 0;
-      total += (jodi * 2) + bangles;
+      final piecesPerSet = _designModel?.setSize ?? 2;
+      total += (jodi * piecesPerSet) + bangles;
     }
     return total;
   }
@@ -263,6 +301,12 @@ class _GoldReceiveWorkScreenState
                 icon: Icons.scale_outlined,
                 keyboard: const TextInputType.numberWithOptions(decimal: true),
                 enabled: !isLoading,
+                onChanged: (v) {
+                  final rcv = double.tryParse(v) ?? 0;
+                  final expected = (_selectedAssignment?.weightGiven ?? 0) * kGoldWeightGainFactor;
+                  _recalcRejectionFromWeight(rcv, expected);
+                  setState(() {});
+                },
                 validator: (v) {
                   final val = double.tryParse(v ?? '') ?? 0;
                   if (val <= 0) return 'Enter a valid weight';
@@ -292,6 +336,29 @@ class _GoldReceiveWorkScreenState
               // ── Step 4: Rejection ─────────────────────────────────────
               _step('4', 'Rejection Entry'),
               const SizedBox(height: 8),
+              if (_designModel == null)
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: AppColors.warning.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.warning.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.info_outline, size: 16, color: AppColors.warning),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Design weights not loaded – falling back to proportional weight calculation. Link a design to the batch for accurate size-wise calculation.',
+                          style: AppTextStyles.bodySmall
+                              .copyWith(color: AppColors.warning),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ..._buildRejectionInputs(isLoading),
 
               // Rejection summary
@@ -373,7 +440,14 @@ class _GoldReceiveWorkScreenState
   List<Widget> _buildRejectionInputs(bool isLoading) {
     if (_rejJodiCtrl.isEmpty) return [];
     return _rejJodiCtrl.keys.map((size) {
-      final rejWt = _sizeRejectionWeights[size] ?? 0;
+      final sizeUnitWt  = _designModel?.weightForSize(size) ?? 0;
+      final piecesPerSet = _designModel?.setSize ?? 2;
+      final rejWt       = _sizeRejectionWeights[size] ?? 0;
+      final jodi        = int.tryParse(_rejJodiCtrl[size]!.text) ?? 0;
+      final bangles     = int.tryParse(_rejBanglesCtrl[size]!.text) ?? 0;
+      final totalPieces = (jodi * piecesPerSet) + bangles;
+      final pieceWt     = piecesPerSet > 0 ? (sizeUnitWt / piecesPerSet) : 0.0;
+      final goldedPieceWt = pieceWt * 0.96 * 1.09;
 
       return Container(
         margin: const EdgeInsets.only(bottom: 12),
@@ -401,6 +475,13 @@ class _GoldReceiveWorkScreenState
                           fontSize: 15,
                           color: AppColors.stageGold)),
                 ),
+                const Spacer(),
+                if (sizeUnitWt > 0)
+                  Text(
+                    '${sizeUnitWt.toStringAsFixed(2)}g/bangle',
+                    style: AppTextStyles.bodySmall
+                        .copyWith(color: AppColors.textSecondary),
+                  ),
               ],
             ),
             const SizedBox(height: 10),
@@ -474,6 +555,12 @@ class _GoldReceiveWorkScreenState
                   const Icon(Icons.calculate_outlined,
                       size: 14, color: AppColors.textSecondary),
                   const SizedBox(width: 4),
+                  if (_designModel != null)
+                    Text(
+                      '$totalPieces pcs × ${goldedPieceWt.toStringAsFixed(2)}g = ',
+                      style: AppTextStyles.bodySmall
+                          .copyWith(color: AppColors.textSecondary),
+                    ),
                   Text(
                     'Rejection weight: ${rejWt.toStringAsFixed(2)}g',
                     style: AppTextStyles.bodySmall

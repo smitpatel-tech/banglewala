@@ -8,11 +8,11 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../features/auth/providers/auth_provider.dart';
 import '../../../core/services/supabase_service.dart';
-import '../../manufacturing/services/hisab_pdf_service.dart' show BusinessInfo;
 import '../models/polish_models.dart';
 import '../providers/polish_providers.dart';
 import '../services/polish_hisab_pdf_service.dart';
 import '../utils/polish_calculations.dart';
+
 
 class PolishHisabDetailScreen extends ConsumerStatefulWidget {
   final String workerId;
@@ -234,7 +234,7 @@ class _PolishHisabDetailScreenState
                 setState(() => _showSettleSheet = false);
                 messenger.showSnackBar(SnackBar(
                   content: Text(ok
-                      ? '✓ Month settled! ₹${amount.toStringAsFixed(0)} paid.'
+                      ? '✓ Month settled! ₹${amount.toStringAsFixed(2)} paid.'
                       : 'Error: ${ref.read(polishSettleProvider).error}'),
                   backgroundColor:
                       ok ? AppColors.success : AppColors.error,
@@ -328,9 +328,9 @@ class _SummaryCard extends StatelessWidget {
               _sumStat('Sets', totalSets.toStringAsFixed(2)),
               _vd(),
               _sumStat('Rej Wt',
-                  '${(totalRejWt / 1000).toStringAsFixed(3)}kg'),
+                  '${(totalRejWt / 1000).toStringAsFixed(2)}kg'),
               _vd(),
-              _sumStat('Earned', '₹${totalEarned.toStringAsFixed(0)}',
+              _sumStat('Earned', '₹${totalEarned.toStringAsFixed(2)}',
                   big: true),
             ],
           ),
@@ -393,7 +393,7 @@ class _TxCard extends StatelessWidget {
                     fontSize: 12,
                     color: AppColors.stagePolish),
               ),
-              Text('₹${(tx.amountPayable ?? 0).toStringAsFixed(0)}',
+              Text('₹${(tx.amountPayable ?? 0).toStringAsFixed(2)}',
                   style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 16,
@@ -424,7 +424,7 @@ class _TxCard extends StatelessWidget {
                     color: AppColors.error),
               ],
               const Spacer(),
-              Text('@ ₹${tx.rate.toString()}/set',
+              Text('@ ₹${tx.rate.toStringAsFixed(2)}/set',
                   style: AppTextStyles.bodySmall),
             ],
           ),
@@ -592,7 +592,7 @@ class _SettleSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     // Pre-fill with total if empty
     if (amountCtrl.text.isEmpty) {
-      amountCtrl.text = totalEarned.toStringAsFixed(0);
+      amountCtrl.text = totalEarned.toStringAsFixed(2);
     }
 
     return Container(
@@ -620,7 +620,7 @@ class _SettleSheet extends StatelessWidget {
           ),
           const Divider(),
           const SizedBox(height: 8),
-          Text('Amount Payable: ₹${totalEarned.toStringAsFixed(0)}',
+          Text('Amount Payable: ₹${totalEarned.toStringAsFixed(2)}',
               style: const TextStyle(
                   color: AppColors.textSecondary, fontSize: 13)),
           const SizedBox(height: 14),

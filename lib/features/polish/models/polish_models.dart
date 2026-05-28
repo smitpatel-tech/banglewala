@@ -343,6 +343,9 @@ class PolishBatchSummary {
   /// Per-size breakdown from the source raw batch (grams).
   final Map<String, double> sourceSizeWeights;
 
+  /// Per-size Jodi breakdown from the source raw batch.
+  final Map<String, double> sourceSizeJodis;
+
   /// Per-size totals assigned to polish karigars so far (grams).
   final Map<String, double> assignedSizeWeights;
 
@@ -368,6 +371,7 @@ class PolishBatchSummary {
     required this.receivedIntoPolishAt,
     required this.totalWeightGrams,
     this.sourceSizeWeights = const {},
+    this.sourceSizeJodis = const {},
     this.assignedSizeWeights = const {},
     this.receivedSizeWeights = const {},
     this.assignedSizeJodis = const {},
@@ -385,6 +389,23 @@ class PolishBatchSummary {
     }
     return result;
   }
+
+  /// Remaining Jodis per size = source - assigned.
+  Map<String, double> get remainingSizeJodis {
+    final result = <String, double>{};
+    for (final size in sourceSizeJodis.keys) {
+      final src      = sourceSizeJodis[size] ?? 0;
+      final assigned = assignedSizeJodis[size] ?? 0;
+      result[size] = (src - assigned).clamp(0.0, double.infinity);
+    }
+    return result;
+  }
+
+  double get totalSourceJodis =>
+      sourceSizeJodis.values.fold(0, (a, b) => a + b);
+
+  double get totalRemainingJodis =>
+      remainingSizeJodis.values.fold(0, (a, b) => a + b);
 
   double get totalAssignedGrams =>
       assignedSizeWeights.values.fold(0, (a, b) => a + b);

@@ -87,11 +87,20 @@ class GoldRepository {
     return rawList.map<GoldBatchSummary>((r) {
       final id         = r['id'] as String;
       final designs    = r['designs'] as Map<String, dynamic>?;
-      // Calculate polished per-size weights (4% less than raw weights given to polish)
-      final rawWeights = _parseJsonMap(r['size_weights_given']);
-      final srcWeights = rawWeights.map((k, v) => MapEntry(k, v * 0.96));
+      final srcWeights = _parseJsonMap(r['size_weights_received']);
       // Total weight received from polish stage
       final totalW     = _toDouble(r['weight_received']) ?? 0;
+      // Source Jodis: given minus rejected (jodi and bangles)
+      final givenJodis = _parseDoubleMap(r['size_jodi_given']);
+      final rejectedJodis = _parseIntMap(r['size_rejection_jodi']);
+      final rejectedBangles = _parseIntMap(r['size_rejection_bangles']);
+      final srcJodis = <String, double>{};
+      for (final size in givenJodis.keys) {
+        final g = givenJodis[size] ?? 0.0;
+        final rJ = (rejectedJodis[size] ?? 0).toDouble();
+        final rB = (rejectedBangles[size] ?? 0).toDouble();
+        srcJodis[size] = (g - rJ - (rB / 2)).clamp(0.0, double.infinity);
+      }
 
       // Aggregate assigned & received per size from gold assignments
       final assigned = <String, double>{};
@@ -121,7 +130,7 @@ class GoldRepository {
 
       return GoldBatchSummary(
         batchId:              id,
-        batchLabel:           '#GLD-${id.substring(0, 4).toUpperCase()}',
+        batchLabel:           '#BTL-${id.substring(0, 4).toUpperCase()}',
         designId:             r['design_id'] as String?,
         designName:           designs?['name_en'] as String?,
         designNumber:         designs?['design_number'] as String?,
@@ -131,6 +140,7 @@ class GoldRepository {
             : DateTime.parse(r['transaction_date'] as String),
         totalWeightGrams:     totalW,
         sourceSizeWeights:    srcWeights,
+        sourceSizeJodis:      srcJodis,
         assignedSizeWeights:  assigned,
         receivedSizeWeights:  received,
         assignedSizeJodis:    jodis,
@@ -326,6 +336,21 @@ class GoldRepository {
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────────
+
+  static Map<String, int> _parseIntMap(dynamic raw) {
+    if (raw == null) return {};
+    Map<String, dynamic> map;
+    if (raw is String) {
+      try {
+        map = Map<String, dynamic>.from(jsonDecode(raw));
+      } catch (_) {
+        return {};
+      }
+    } else {
+      map = raw as Map<String, dynamic>;
+    }
+    return map.map((k, v) => MapEntry(k, int.tryParse(v.toString()) ?? 0));
+  }
 
   static double? _toDouble(dynamic v) {
     if (v == null) return null;

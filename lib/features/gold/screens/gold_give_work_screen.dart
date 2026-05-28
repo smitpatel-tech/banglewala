@@ -60,14 +60,32 @@ class _GoldGiveWorkScreenState extends ConsumerState<GoldGiveWorkScreen> {
         for (final size in batch.remainingSizeWeights.keys) {
           final remaining = batch.remainingSizeWeights[size] ?? 0;
           if (remaining > 0) {
-            // Default value = remaining weight (all of it)
+            final jodi = batch.remainingSizeJodis[size] ?? 0;
             _sizeCtrl[size] = TextEditingController(
                 text: remaining.toStringAsFixed(2));
-            _jodiCtrl[size] = TextEditingController();
+            _jodiCtrl[size] = TextEditingController(
+                text: jodi > 0 ? jodi.toStringAsFixed(2).replaceAll(RegExp(r'\.00$'), '') : '');
           }
         }
       }
     });
+  }
+
+  // ─── Recalculate Jodi from weight (proportional to remaining) ─────────────
+  void _recalcJodi(String size, String weightText) {
+    final batch = _selectedBatch;
+    if (batch == null) return;
+    final srcWeight = batch.sourceSizeWeights[size] ?? 0;
+    final srcJodi   = batch.sourceSizeJodis[size] ?? 0;
+    if (srcWeight <= 0 || srcJodi <= 0) return;
+    final enteredWt = double.tryParse(weightText) ?? 0.0;
+    if (enteredWt <= 0) {
+      _jodiCtrl[size]?.text = '';
+      return;
+    }
+    // Proportional: jodi = (enteredWt / srcWeight) * srcJodi
+    final jodi = (enteredWt / srcWeight) * srcJodi;
+    _jodiCtrl[size]?.text = jodi.toStringAsFixed(2).replaceAll(RegExp(r'\.00$'), '');
   }
 
   // ─── Submit ────────────────────────────────────────────────────────────────
@@ -276,7 +294,10 @@ class _GoldGiveWorkScreenState extends ConsumerState<GoldGiveWorkScreen> {
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true),
                           enabled: !isLoading,
-                          onChanged: (_) => setState(() {}),
+                          onChanged: (v) {
+                            _recalcJodi(e.key, v);
+                            setState(() {});
+                          },
                           decoration: InputDecoration(
                             labelText: 'Weight (g)',
                             suffixText: remaining > 0

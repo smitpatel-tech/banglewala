@@ -75,10 +75,10 @@ class _BatchCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final status    = batch.batchStatus;
     final dateStr   = DateFormat('dd MMM yyyy').format(batch.receivedIntoPolishAt);
-    final totalKg   = (batch.totalWeightGrams / 1000).toStringAsFixed(3);
-    final remainKg  = (batch.totalRemainingGrams / 1000).toStringAsFixed(3);
-    final assignKg  = (batch.totalAssignedGrams / 1000).toStringAsFixed(3);
-    final receivedKg = (batch.totalReceivedGrams / 1000).toStringAsFixed(3);
+    final totalKg   = (batch.totalWeightGrams / 1000).toStringAsFixed(2);
+    final assignKg  = (batch.totalAssignedGrams / 1000).toStringAsFixed(2);
+    final receivedKg = (batch.totalReceivedGrams / 1000).toStringAsFixed(2);
+    final totalJodi  = batch.totalRemainingJodis.toStringAsFixed(2).replaceAll(RegExp(r'\.00$'), '');
 
     return GestureDetector(
       onTap: () => _showDetail(context),
@@ -171,8 +171,8 @@ class _BatchCard extends StatelessWidget {
                   _Divider(),
                   _StatCol('Received', '$receivedKg kg', AppColors.success),
                   _Divider(),
-                  _StatCol('Remaining', '$remainKg kg',
-                      batch.totalRemainingGrams > 0
+                  _StatCol('Total Jodi', totalJodi,
+                      batch.totalRemainingJodis > 0
                           ? AppColors.error
                           : AppColors.success),
                 ],
@@ -187,7 +187,7 @@ class _BatchCard extends StatelessWidget {
                   children: batch.sourceSizeWeights.keys
                       .map((s) => _SizeChip(
                             size: s,
-                            remaining: batch.remainingSizeWeights[s] ?? 0,
+                            remainingJodis: batch.remainingSizeJodis[s] ?? 0,
                           ))
                       .toList(),
                 ),
@@ -274,36 +274,35 @@ class _BatchDetailSheet extends StatelessWidget {
               return Column(children: [
                 _tableRow(
                   size,
-                  '${(src / 1000).toStringAsFixed(3)}kg',
-                  '${(asgn / 1000).toStringAsFixed(3)}kg',
-                  '${(rem / 1000).toStringAsFixed(3)}kg',
+                  '${(src / 1000).toStringAsFixed(2)}kg',
+                  '${(asgn / 1000).toStringAsFixed(2)}kg',
+                  '${(rem / 1000).toStringAsFixed(2)}kg',
                 ),
                 const Divider(height: 1),
               ]);
             }),
 
             // ── Jodi Breakdown ─────────────────────────────────────────────
-            if (batch.assignedSizeJodis.isNotEmpty) ...[
+            if (batch.sourceSizeJodis.isNotEmpty) ...[
               const SizedBox(height: 20),
-              Text('Jodi Given (per Size)',
+              Text('Jodi Breakdown (per Size)',
                   style: AppTextStyles.titleMedium
                       .copyWith(fontWeight: FontWeight.bold)),
               const SizedBox(height: 12),
-              _tableRow2('Size', 'Jodi Given', isHeader: true),
+              _tableRow('Size', 'Total', 'Assigned', 'Remaining', isHeader: true),
               const Divider(height: 1),
-              ...batch.assignedSizeJodis.entries.map((e) {
+              ...batch.sourceSizeJodis.keys.map((size) {
+                final src  = batch.sourceSizeJodis[size] ?? 0;
+                final asgn = batch.assignedSizeJodis[size] ?? 0;
+                final rem  = batch.remainingSizeJodis[size] ?? 0;
+                
+                String fmt(double v) => v.toStringAsFixed(2).replaceAll(RegExp(r'\.00$'), '');
+                
                 return Column(children: [
-                  _tableRow2(e.key, e.value.toStringAsFixed(2)),
+                  _tableRow(size, fmt(src), fmt(asgn), fmt(rem)),
                   const Divider(height: 1),
                 ]);
               }),
-              _tableRow2(
-                'Total',
-                batch.assignedSizeJodis.values
-                    .fold<double>(0, (a, b) => a + b)
-                    .toStringAsFixed(2),
-                isHeader: true,
-              ),
             ],
           ],
         ),
@@ -329,24 +328,7 @@ class _BatchDetailSheet extends StatelessWidget {
     );
   }
 
-  Widget _tableRow2(String c1, String c2, {bool isHeader = false}) {
-    final style = isHeader
-        ? AppTextStyles.labelSmall.copyWith(fontWeight: FontWeight.bold)
-        : AppTextStyles.bodySmall;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          Expanded(child: Text(c1, style: style)),
-          Expanded(
-              child: Text(c2,
-                  style: style.copyWith(
-                      color: isHeader ? null : AppColors.stagePolish),
-                  textAlign: TextAlign.center)),
-        ],
-      ),
-    );
-  }
+
 }
 
 // ── Small helpers ─────────────────────────────────────────────────────────────
@@ -445,12 +427,12 @@ class _Divider extends StatelessWidget {
 
 class _SizeChip extends StatelessWidget {
   final String size;
-  final double remaining;
-  const _SizeChip({required this.size, required this.remaining});
+  final double remainingJodis;
+  const _SizeChip({required this.size, required this.remainingJodis});
 
   @override
   Widget build(BuildContext context) {
-    final hasStock = remaining > 0;
+    final hasStock = remainingJodis > 0;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -460,7 +442,7 @@ class _SizeChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
-        '$size  ${(remaining / 1000).toStringAsFixed(2)}kg',
+        '$size  ${remainingJodis.toStringAsFixed(2)} Jodi',
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w600,

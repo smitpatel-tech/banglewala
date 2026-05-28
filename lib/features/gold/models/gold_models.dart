@@ -343,6 +343,9 @@ class GoldBatchSummary {
   /// Per-size breakdown from the polish transaction (grams).
   final Map<String, double> sourceSizeWeights;
 
+  /// Per-size Jodi totals from the source polish transaction.
+  final Map<String, double> sourceSizeJodis;
+
   /// Per-size totals assigned to gold karigars so far (grams).
   final Map<String, double> assignedSizeWeights;
 
@@ -365,20 +368,32 @@ class GoldBatchSummary {
     required this.receivedIntoGoldAt,
     required this.totalWeightGrams,
     this.sourceSizeWeights = const {},
+    this.sourceSizeJodis = const {},
     this.assignedSizeWeights = const {},
     this.receivedSizeWeights = const {},
     this.assignedSizeJodis = const {},
     this.totalReceivedGrams = 0,
   });
 
-  /// Remaining weight per size = source - assigned + received_back.
+  /// Remaining weight per size = source - assigned (not adding back received,
+  /// since received weight belongs to completed work, not available stock).
   Map<String, double> get remainingSizeWeights {
     final result = <String, double>{};
     for (final size in sourceSizeWeights.keys) {
       final src      = sourceSizeWeights[size] ?? 0;
       final assigned = assignedSizeWeights[size] ?? 0;
-      final received = receivedSizeWeights[size] ?? 0;
-      result[size] = (src - assigned + received).clamp(0.0, double.infinity);
+      result[size] = (src - assigned).clamp(0.0, double.infinity);
+    }
+    return result;
+  }
+
+  /// Remaining Jodis per size = source - assigned.
+  Map<String, double> get remainingSizeJodis {
+    final result = <String, double>{};
+    for (final size in sourceSizeJodis.keys) {
+      final src      = sourceSizeJodis[size] ?? 0;
+      final assigned = assignedSizeJodis[size] ?? 0;
+      result[size] = (src - assigned).clamp(0.0, double.infinity);
     }
     return result;
   }
@@ -386,8 +401,10 @@ class GoldBatchSummary {
   double get totalAssignedGrams =>
       assignedSizeWeights.values.fold(0, (a, b) => a + b);
 
+  /// Remaining = source - assigned. Does NOT add back received weight to avoid
+  /// the bug where completed batches remain visible in the ungolded tab.
   double get totalRemainingGrams =>
-      (totalWeightGrams - totalAssignedGrams + totalReceivedGrams)
+      (totalWeightGrams - totalAssignedGrams)
           .clamp(0.0, double.infinity);
 
   GoldBatchStatus get batchStatus {

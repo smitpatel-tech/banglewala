@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
-import '../../../features/auth/providers/auth_provider.dart';
+import '../../../core/services/supabase_service.dart';
+import '../../../shared/models/business_info.dart';
 import '../models/gold_models.dart';
 import '../providers/gold_providers.dart';
+import '../services/gold_hisab_pdf_service.dart';
 import '../utils/gold_calculations.dart';
 
 class GoldHisabDetailScreen extends ConsumerStatefulWidget {
@@ -30,7 +30,7 @@ class GoldHisabDetailScreen extends ConsumerStatefulWidget {
 
 class _GoldHisabDetailScreenState
     extends ConsumerState<GoldHisabDetailScreen> {
-  
+
   @override
   void dispose() {
     super.dispose();
@@ -41,12 +41,61 @@ class _GoldHisabDetailScreenState
     return DateFormat('MMMM yyyy').format(DateTime(yr, mo));
   }
 
+  Future<void> _generatePdf(
+      BuildContext context, dynamic karigar, dynamic transactions) async {
+    try {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Generating PDF statement...')),
+      );
+
+      final response = await SupabaseService.client
+          .from('business_settings')
+          .select()
+          .limit(1)
+          .maybeSingle();
+
+      BusinessInfo businessInfo;
+      if (response != null) {
+        businessInfo = BusinessInfo(
+          name:    response['business_name'] as String? ?? 'Banglewala',
+          address: response['address'] as String?,
+          phone:   response['phone'] as String?,
+          gstin:   response['gstin'] as String?,
+          logoUrl: response['logo_url'] as String?,
+        );
+      } else {
+        businessInfo = const BusinessInfo(name: 'Banglewala');
+      }
+
+      final (yr, mo) = parseHisabMonth(widget.hisabMonth);
+
+      final pdfBytes = await GoldHisabPdfService.generateHisabPdf(
+        karigar:      karigar,
+        transactions: transactions,
+        year:         yr,
+        month:        mo,
+        businessInfo: businessInfo,
+      );
+
+      final monthStr = DateFormat('MMM_yyyy').format(DateTime(yr, mo));
+      final fileName = '${karigar.name}_GoldHisab_$monthStr.pdf'
+          .replaceAll(' ', '_');
+
+      await GoldHisabPdfService.printOrShare(pdfBytes, fileName);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to generate PDF: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final key        = (workerId: widget.workerId, hisabMonth: widget.hisabMonth);
-    final txAsync    = ref.watch(goldHisabDetailProvider(key));
-    final isOwner    = ref.watch(isOwnerProvider);
-    final profile    = ref.watch(currentProfileProvider);
+    final key     = (workerId: widget.workerId, hisabMonth: widget.hisabMonth);
+    final txAsync = ref.watch(goldHisabDetailProvider(key));
+    final workerAsync = ref.watch(goldWorkerProvider(widget.workerId));
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -119,7 +168,10 @@ class _GoldHisabDetailScreenState
                 ),
               ),
               _Footer(
-                totalEarned: totalEarned,
+                totalEarned:  totalEarned,
+                workerAsync:  workerAsync,
+                transactions: transactions,
+                onGeneratePdf: _generatePdf,
               ),
             ],
           );
@@ -208,12 +260,12 @@ class _SummaryCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _sumStat('Weight', '${totalWeightKg.toStringAsFixed(3)} kg'),
+              _sumStat('Weight', '${totalWeightKg.toStringAsFixed(2)} kg'),
               _vd(),
               _sumStat(
-                  'Rej Wt', '${(totalRejWt / 1000).toStringAsFixed(3)} kg'),
+                  'Rej Wt', '${(totalRejWt / 1000).toStringAsFixed(2)} kg'),
               _vd(),
-              _sumStat('Earned', '₹${totalEarned.toStringAsFixed(0)}',
+              _sumStat('Earned', '₹${totalEarned.toStringAsFixed(2)}',
                   big: true),
             ],
           ),
@@ -273,7 +325,7 @@ class _TxCard extends StatelessWidget {
                     fontSize: 12,
                     color: AppColors.stageGold),
               ),
-              Text('₹${(tx.amountPayable ?? 0).toStringAsFixed(0)}',
+              Text('₹${(tx.amountPayable ?? 0).toStringAsFixed(2)}',
                   style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 16,
@@ -296,14 +348,14 @@ class _TxCard extends StatelessWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              _tag('${((tx.weightReceived ?? 0) / 1000).toStringAsFixed(3)} kg'),
+              _tag('${((tx.weightReceived ?? 0) / 1000).toStringAsFixed(2)} kg'),
               if (tx.rejectionBanglesCount > 0) ...[
                 const SizedBox(width: 6),
                 _tag('${tx.rejectionBanglesCount} rej',
                     color: AppColors.error),
               ],
               const Spacer(),
-              Text('@ ₹${tx.rate.toString()}/kg',
+              Text('@ ₹${tx.rate.toStringAsFixed(2)}/kg',
                   style: AppTextStyles.bodySmall),
             ],
           ),
@@ -344,9 +396,15 @@ class _TxCard extends StatelessWidget {
 
 class _Footer extends StatelessWidget {
   final double totalEarned;
+  final AsyncValue<dynamic> workerAsync;
+  final List<GoldTransactionModel> transactions;
+  final Future<void> Function(BuildContext, dynamic, dynamic) onGeneratePdf;
 
   const _Footer({
     required this.totalEarned,
+    required this.workerAsync,
+    required this.transactions,
+    required this.onGeneratePdf,
   });
 
   @override
@@ -371,11 +429,25 @@ class _Footer extends StatelessWidget {
                       fontWeight: FontWeight.bold,
                       color: AppColors.primary)),
             ]),
+            if (workerAsync.value != null)
+              ElevatedButton.icon(
+                onPressed: () =>
+                    onGeneratePdf(context, workerAsync.value!, transactions),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+                icon: const Icon(Icons.picture_as_pdf, size: 20),
+                label: const Text('PDF',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+              ),
           ],
         ),
       ),
     );
   }
 }
-
-

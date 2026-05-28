@@ -227,7 +227,7 @@ class _KarigarHisabDetailScreenState
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
-                                        'Rcvd: ${(t.weightReceived != null ? t.weightReceived! / 1000 : 0).toStringAsFixed(3)} kg',
+                                        'Rcvd: ${(t.weightReceived != null ? t.weightReceived! / 1000 : 0).toStringAsFixed(2)} kg',
                                         style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary),
                                       ),
                                     ],
@@ -243,7 +243,7 @@ class _KarigarHisabDetailScreenState
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      'Rate: ₹${t.rate?.toString() ?? '0'}',
+                                      'Rate: ₹${t.rate?.toStringAsFixed(2) ?? '0.00'}',
                                       style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary),
                                     ),
                                   ],

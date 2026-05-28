@@ -15,20 +15,28 @@ class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.child});
 
   static const _ownerRoutes = [
+    '/dashboard',
     '/manufacturing',
     '/inventory',
     '/billing',
   ];
 
   static const _managerRoutes = [
+    '/dashboard',
     '/manufacturing',
     '/inventory',
   ];
 
   // Map each tab route to its label / icon
   static const _tabMeta = {
+    '/dashboard': (
+      label: 'Dashboard',
+      labelGu: 'ડેશબોર્ડ',
+      icon: Icons.dashboard_outlined,
+      activeIcon: Icons.dashboard,
+    ),
     '/manufacturing': (
-      label: 'Manufacturing',
+      label: 'Factory',
       labelGu: 'ઉત્પાદન',
       icon: Icons.factory_outlined,
       activeIcon: Icons.factory,
@@ -145,7 +153,9 @@ class AppShell extends ConsumerWidget {
   }
 
   String _titleForRoute(String location, bool isGu) {
-    if (location.startsWith('/manufacturing')) {
+    if (location.startsWith('/dashboard')) {
+      return isGu ? 'ડેશબોર્ડ' : 'Dashboard';
+    } else if (location.startsWith('/manufacturing')) {
       return isGu ? 'ઉત્પાદન' : 'Manufacturing';
     } else if (location.startsWith('/inventory')) {
       return isGu ? 'ઇન્વેન્ટરી' : 'Inventory';

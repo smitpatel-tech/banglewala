@@ -54,7 +54,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         if (!mounted) return;
         final authState = ref.read(authProvider);
         if (authState is AuthAuthenticated) {
-          context.go('/manufacturing');
+          context.go('/dashboard');
         } else if (authState is AuthUnauthenticated) {
           context.go('/login');
         } else {
@@ -65,7 +65,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
           // Wait, if it's still loading, let's wait a bit.
           ref.listenManual(authProvider, (prev, next) {
             if (next is AuthAuthenticated) {
-              context.go('/manufacturing');
+              context.go('/dashboard');
             } else if (next is AuthUnauthenticated) {
               context.go('/login');
             }
