@@ -93,14 +93,25 @@ class _DesignCard extends StatelessWidget {
   const _DesignCard({required this.design});
   final DesignModel design;
 
+  void _showDesignDetails(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => _DesignDetailsSheet(design: design),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Card(
       elevation: 2,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: InkWell(
+        onTap: () => _showDesignDetails(context),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
             child: design.photoUrl != null && design.photoUrl!.isNotEmpty
@@ -215,7 +226,171 @@ class _DesignCard extends StatelessWidget {
           ),
         ],
       ),
+      ),
     );
   }
 }
+
+// ── Design Details Sheet ─────────────────────────────────────────────────────
+
+class _DesignDetailsSheet extends StatelessWidget {
+  const _DesignDetailsSheet({required this.design});
+  final DesignModel design;
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomPadding = MediaQuery.paddingOf(context).bottom;
+    
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      padding: EdgeInsets.fromLTRB(20, 20, 20, bottomPadding + 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Header + Photo
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: design.photoUrl != null && design.photoUrl!.isNotEmpty
+                    ? CachedNetworkImage(
+                        imageUrl: design.photoUrl!,
+                        width: 100,
+                        height: 100,
+                        fit: BoxFit.cover,
+                        placeholder: (context, url) => Container(
+                          width: 100,
+                          height: 100,
+                          color: AppColors.surfaceVariant,
+                          child: const Center(child: CircularProgressIndicator()),
+                        ),
+                        errorWidget: (context, url, error) => Container(
+                          width: 100,
+                          height: 100,
+                          color: AppColors.surfaceVariant,
+                          child: Icon(Icons.image_not_supported,
+                              color: AppColors.onSurfaceVariant, size: 36),
+                        ),
+                      )
+                    : Container(
+                        width: 100,
+                        height: 100,
+                        color: AppColors.surfaceVariant,
+                        child: Icon(Icons.image_not_supported,
+                            color: AppColors.onSurfaceVariant, size: 36),
+                      ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      design.nameEn,
+                      style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '#${design.designNumber}',
+                      style: AppTextStyles.titleMedium.copyWith(color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: 8),
+                    if (design.setSize != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryContainer,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          'Set ${design.setSize}',
+                          style: AppTextStyles.labelMedium.copyWith(color: AppColors.primary),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.pop(context),
+              )
+            ],
+          ),
+          const SizedBox(height: 24),
+          const Text('Size-wise Jodi Weight Breakdown', style: AppTextStyles.titleMedium),
+          const SizedBox(height: 12),
+          if (design.sizeWeights.isNotEmpty)
+            Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: AppColors.border),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                children: design.sizeWeights.entries.map((e) {
+                  return Container(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: e.key != design.sizeWeights.entries.last.key
+                              ? AppColors.border
+                              : Colors.transparent,
+                        ),
+                      ),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.straighten, size: 16, color: AppColors.textSecondary),
+                            const SizedBox(width: 8),
+                            Text('Size ${e.key}', style: AppTextStyles.bodyLarge),
+                          ],
+                        ),
+                        Text('${e.value.toStringAsFixed(2)} g / Jodi', 
+                            style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w600)),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceVariant,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Text('No size-wise breakdown available. Edit this design to add weights for each size.',
+                  style: AppTextStyles.bodyMedium),
+            ),
+          const SizedBox(height: 24),
+          // Action Buttons
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.edit),
+                  label: const Text('Edit Design'),
+                  onPressed: () {
+                    Navigator.pop(context);
+                    context.push('/inventory/designs/edit', extra: design);
+                  },
+                ),
+              ),
+            ],
+          )
+        ],
+      ),
+    );
+  }
+}
+
 

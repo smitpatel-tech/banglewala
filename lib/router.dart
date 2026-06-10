@@ -6,10 +6,19 @@ import 'features/auth/providers/auth_provider.dart';
 import 'features/auth/screens/login_screen.dart';
 import 'features/splash/screens/splash_screen.dart';
 import 'features/billing/screens/billing_home_screen.dart';
-import '../features/inventory/screens/inventory_home_screen.dart';
-import '../features/inventory/screens/designs_list_screen.dart';
-import '../features/inventory/screens/add_design_screen.dart';
-import '../features/inventory/screens/edit_design_screen.dart';
+import 'features/billing/screens/customer_list_screen.dart';
+import 'features/billing/screens/customer_form_screen.dart';
+import 'features/billing/screens/invoice_list_screen.dart';
+import 'features/billing/screens/create_invoice_screen.dart';
+import 'features/billing/screens/invoice_detail_screen.dart';
+import 'features/billing/screens/outstanding_report_screen.dart';
+import 'features/billing/models/customer_model.dart';
+import 'features/inventory/screens/inventory_home_screen.dart';
+import 'features/inventory/screens/designs_list_screen.dart';
+import 'features/inventory/screens/add_design_screen.dart';
+import 'features/inventory/screens/edit_design_screen.dart';
+import 'features/inventory/screens/stock_list_screen.dart';
+import 'features/inventory/screens/add_stock_screen.dart';
 import '../features/manufacturing/screens/manufacturing_home_screen.dart';
 import '../features/manufacturing/screens/bangles_sub_screen.dart';
 import '../features/manufacturing/screens/hisab_sub_screen.dart';
@@ -20,36 +29,39 @@ import '../features/manufacturing/screens/metal_ledger_screen.dart';
 import '../features/manufacturing/screens/metal_screen.dart';
 import '../features/manufacturing/screens/stage_transaction_form_screen.dart';
 import '../features/manufacturing/screens/worker_form_screen.dart';
-import '../shared/models/worker_model.dart';
-import '../shared/models/design_model.dart';
-import '../features/manufacturing/screens/workers_list_screen.dart';
-import '../features/settings/screens/settings_home_screen.dart';
-import '../features/settings/screens/business_profile_screen.dart';
-import '../features/dashboard/screens/dashboard_home_screen.dart';
-import '../features/dashboard/screens/dashboard_batches_screen.dart';
-import '../features/dashboard/screens/batch_timeline_screen.dart';
-import '../features/dashboard/models/batch_tracking_model.dart';
-import '../shared/widgets/app_shell.dart';
+import 'shared/models/worker_model.dart';
+import 'shared/models/design_model.dart';
+import 'features/manufacturing/screens/workers_list_screen.dart';
+import 'features/settings/screens/settings_home_screen.dart';
+import 'features/settings/screens/business_profile_screen.dart';
+import 'features/dashboard/screens/dashboard_home_screen.dart';
+import 'features/dashboard/screens/dashboard_batches_screen.dart';
+import 'features/dashboard/screens/batch_timeline_screen.dart';
+import 'features/dashboard/models/batch_tracking_model.dart';
+import 'features/dashboard/screens/sales_dashboard_screen.dart';
+import 'shared/widgets/app_shell.dart';
 // ── Polish Section ─────────────────────────────────────────────────────────
-import '../features/polish/screens/polish_home_screen.dart';
-import '../features/polish/screens/polish_give_work_screen.dart';
-import '../features/polish/screens/polish_receive_work_screen.dart';
-import '../features/polish/screens/polish_hisab_detail_screen.dart';
-import '../features/polish/screens/polish_karigar_form_screen.dart';
+import 'features/polish/screens/polish_home_screen.dart';
+import 'features/polish/screens/polish_give_work_screen.dart';
+import 'features/polish/screens/polish_receive_work_screen.dart';
+import 'features/polish/screens/polish_hisab_detail_screen.dart';
+import 'features/polish/screens/polish_karigar_form_screen.dart';
 // ── Gold Section ────────────────────────────────────────────────────────────
-import '../features/gold/screens/gold_home_screen.dart';
-import '../features/gold/screens/gold_give_work_screen.dart';
-import '../features/gold/screens/gold_receive_work_screen.dart';
-import '../features/gold/screens/gold_hisab_detail_screen.dart';
-import '../features/gold/screens/gold_karigar_form_screen.dart';
+import 'features/gold/screens/gold_home_screen.dart';
+import 'features/gold/screens/gold_give_work_screen.dart';
+import 'features/gold/screens/gold_receive_work_screen.dart';
+import 'features/gold/screens/gold_hisab_detail_screen.dart';
+import 'features/gold/screens/gold_karigar_form_screen.dart';
 // ── Mena Section ────────────────────────────────────────────────────────────
-import '../features/mena/screens/mena_home_screen.dart';
-import '../features/mena/screens/mena_give_work_screen.dart';
-import '../features/mena/screens/mena_receive_work_screen.dart';
-import '../features/mena/screens/mena_hisab_detail_screen.dart';
-import '../features/mena/screens/mena_karigar_form_screen.dart';
+import 'features/mena/screens/mena_home_screen.dart';
+import 'features/mena/screens/mena_give_work_screen.dart';
+import 'features/mena/screens/mena_receive_work_screen.dart';
+import 'features/mena/screens/mena_hisab_detail_screen.dart';
+import 'features/mena/screens/mena_karigar_form_screen.dart';
 // ── Packaging Section ───────────────────────────────────────────────────────
-import '../features/packaging/screens/packaging_home_screen.dart';
+import 'features/packaging/screens/packaging_home_screen.dart';
+import 'features/packaging/screens/pack_batch_screen.dart';
+import 'features/packaging/screens/complete_batch_screen.dart';
 /// Creates the GoRouter instance. Placed in a Riverpod provider so it can
 /// react to auth state changes via [refreshListenable].
 final routerProvider = Provider<GoRouter>((ref) {
@@ -108,7 +120,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/login',
         pageBuilder: (context, state) => const NoTransitionPage(
-          child: const LoginScreen(),
+          child: LoginScreen(),
         ),
       ),
 
@@ -134,6 +146,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                 },
               ),
             ],
+          ),
+          GoRoute(
+            path: '/sales',
+            pageBuilder: (context, state) => const NoTransitionPage(
+              child: SalesDashboardScreen(),
+            ),
           ),
           GoRoute(
             path: '/manufacturing',
@@ -312,6 +330,22 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: 'packaging',
                 builder: (context, state) => const PackagingHomeScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'pack-batch',
+                    builder: (context, state) {
+                      final batch = state.extra as BatchTrackingModel;
+                      return StartPackagingScreen(batch: batch);
+                    },
+                  ),
+                  GoRoute(
+                    path: 'complete-batch',
+                    builder: (context, state) {
+                      final batch = state.extra as BatchTrackingModel;
+                      return CompletePackagingScreen(batch: batch);
+                    },
+                  ),
+                ],
               ),
             ],
           ),
@@ -338,13 +372,69 @@ final routerProvider = Provider<GoRouter>((ref) {
                   ),
                 ],
               ),
+              GoRoute(
+                path: 'stock',
+                builder: (context, state) => const StockListScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'add',
+                    builder: (context, state) => const AddStockScreen(),
+                  ),
+                ],
+              ),
             ],
           ),
           GoRoute(
             path: '/billing',
-            pageBuilder: (context, state) => NoTransitionPage(
-              child: const BillingHomeScreen(),
+            pageBuilder: (context, state) => const NoTransitionPage(
+              child: BillingHomeScreen(),
             ),
+            routes: [
+              // ── Customers ─────────────────────────────────────────────────
+              GoRoute(
+                path: 'customers',
+                builder: (context, state) => const CustomerListScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'add',
+                    builder: (context, state) =>
+                        const CustomerFormScreen(),
+                  ),
+                  GoRoute(
+                    path: 'edit',
+                    builder: (context, state) {
+                      final customer = state.extra as CustomerModel?;
+                      return CustomerFormScreen(customer: customer);
+                    },
+                  ),
+                ],
+              ),
+              // ── Invoices ──────────────────────────────────────────────────
+              GoRoute(
+                path: 'invoices',
+                builder: (context, state) => const InvoiceListScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'create',
+                    builder: (context, state) =>
+                        const CreateInvoiceScreen(),
+                  ),
+                  GoRoute(
+                    path: ':invoiceId',
+                    builder: (context, state) {
+                      final id = state.pathParameters['invoiceId']!;
+                      return InvoiceDetailScreen(invoiceId: id);
+                    },
+                  ),
+                ],
+              ),
+              // ── Reports ───────────────────────────────────────────────────
+              GoRoute(
+                path: 'outstanding',
+                builder: (context, state) =>
+                    const OutstandingReportScreen(),
+              ),
+            ],
           ),
           GoRoute(
             path: '/settings',

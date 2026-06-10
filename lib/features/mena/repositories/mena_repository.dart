@@ -10,9 +10,9 @@ class MenaRepository {
   MenaRepository(this._client);
   final SupabaseClient _client;
 
-  static const _stTbl  = SupabaseConstants.stageTransactionsTable;
+  static const _stTbl = SupabaseConstants.stageTransactionsTable;
   static const _wrkTbl = SupabaseConstants.workersTable;
-  static const _msTbl  = SupabaseConstants.monthlySettlementsTable;
+  static const _msTbl = SupabaseConstants.monthlySettlementsTable;
 
   static const _txJoin =
       '*, workers(name), designs(name_en, design_number, photo_url)';
@@ -29,7 +29,11 @@ class MenaRepository {
   }
 
   Future<WorkerModel?> fetchWorkerById(String id) async {
-    final data = await _client.from(_wrkTbl).select().eq('id', id).maybeSingle();
+    final data = await _client
+        .from(_wrkTbl)
+        .select()
+        .eq('id', id)
+        .maybeSingle();
     if (data == null) return null;
     return WorkerModel.fromMap(data);
   }
@@ -52,24 +56,26 @@ class MenaRepository {
   /// Fetch all completed raw-bangles batches and aggregate mena assignment
   /// progress for each, returning a [MenaBatchSummary] per batch.
   Future<List<MenaBatchSummary>> fetchBatchSummaries() async {
-    // 1. All completed raw_bangles give-transactions (source batches)
+    // 1. All completed give-transactions targeting mena
     final rawData = await _client
         .from(_stTbl)
-        .select('*, designs(name_en, design_number, photo_url)')
-        .eq('stage', 'gold')
+        .select('*, designs(name_en, design_number, photo_url, size_weights), size_jodi_received')
+        .or('target_stage.eq.mena,and(target_stage.is.null,stage.eq.gold)')
         .eq('transaction_type', 'give')
         .eq('status', 'completed')
-        .order('transaction_date', ascending: false);
+        .order('receive_date', ascending: false);
 
     if ((rawData as List).isEmpty) return [];
     final rawList = rawData as List<dynamic>;
 
     final batchIds = rawList.map((r) => r['id'] as String).toList();
 
-    // 2. All mena assignments referencing those batches
+    // 2. All mena assignments referencing those gold batches
     final assignData = await _client
         .from(_stTbl)
-        .select('source_batch_id, size_weights_given, size_weights_received, size_jodi_given, weight_received, status')
+        .select(
+          'source_batch_id, size_weights_given, size_weights_received, weight_received, rejection_weight_grams, size_jodi_given, status',
+        )
         .eq('stage', 'mena')
         .eq('transaction_type', 'give')
         .inFilter('source_batch_id', batchIds);
@@ -84,10 +90,53 @@ class MenaRepository {
     }
 
     return rawList.map<MenaBatchSummary>((r) {
-      final id          = r['id'] as String;
-      final designs     = r['designs'] as Map<String, dynamic>?;
-      final srcWeights   = _parseJsonMap(r['size_weights_received']);
-      final totalW      = _toDouble(r['weight_received']) ?? 0;
+      final id = r['id'] as String;
+      final designs = r['designs'] as Map<String, dynamic>?;
+      var srcWeights = _parseJsonMap(r['size_weights_received']);
+      // Net weight entering Mena = what was received from previous stage minus any rejection (scrap)
+      final weightReceived  = _toDouble(r['weight_received']) ?? 0;
+      final rejectionWeight = _toDouble(r['rejection_weight_grams']) ?? 0;
+      final totalW = (weightReceived - rejectionWeight).clamp(0.0, double.infinity);
+
+      // Fallback if size_weights_received is not populated by the previous
+      if (srcWeights.isEmpty) {
+        final polishGivenWeights = _parseJsonMap(r['size_weights_given']);
+        srcWeights = Map.from(polishGivenWeights);
+        
+        final designSizeWeights = _parseJsonMap(designs?['size_weights']);
+        final rejectedJodis = _parseIntMap(r['size_rejection_jodi']);
+        final rejectedBangles = _parseIntMap(r['size_rejection_bangles']);
+        
+        // Subtract rejection weight precisely from the affected sizes
+        for (final size in srcWeights.keys.toList()) {
+          final rJ = (rejectedJodis[size] ?? 0).toDouble();
+          final rB = (rejectedBangles[size] ?? 0).toDouble();
+          final unitWt = designSizeWeights[size] ?? 0.0;
+          
+          if (unitWt > 0 && (rJ > 0 || rB > 0)) {
+            final rejectedWt = (rJ * unitWt) + (rB * (unitWt / 2));
+            srcWeights[size] = (srcWeights[size]! - rejectedWt).clamp(0.0, double.infinity);
+          }
+        }
+
+        // Scale any remaining discrepancy to ensure full values match totalW
+        final srcSum = srcWeights.values.fold(0.0, (a, b) => a + b);
+        if (srcSum > 0 && totalW > 0 && (srcSum - totalW).abs() > 1.0) {
+          final ratio = totalW / srcSum;
+          for (final k in srcWeights.keys) {
+            srcWeights[k] = srcWeights[k]! * ratio;
+          }
+        }
+      } else {
+        // Scale to ensure full values match totalW
+        final srcSum = srcWeights.values.fold(0.0, (a, b) => a + b);
+        if (srcSum > 0 && totalW > 0 && (srcSum - totalW).abs() > 1.0) {
+          final ratio = totalW / srcSum;
+          for (final k in srcWeights.keys) {
+            srcWeights[k] = srcWeights[k]! * ratio;
+          }
+        }
+      }
 
       final givenJodis = _parseDoubleMap(r['size_jodi_given']);
       final rejectedJodis = _parseIntMap(r['size_rejection_jodi']);
@@ -101,15 +150,16 @@ class MenaRepository {
       }
 
       // Aggregate assigned & received per size from mena assignments
-      final assigned  = <String, double>{};
-      final received  = <String, double>{};
-      final jodis     = <String, double>{}; // sum of sizeJodiGiven per size
+      final assigned = <String, double>{};
+      final received = <String, double>{};
+      final jodis = <String, double>{}; // sum of sizeJodiGiven per size
       double totReceived = 0;
+      double totRejected = 0;
       for (final a in assignMap[id] ?? []) {
         final gMap = _parseJsonMap(a['size_weights_given']);
         final rMap = _parseJsonMap(a['size_weights_received']);
         final jMap = _parseDoubleMap(a['size_jodi_given']);
-        final st   = a['status'] as String? ?? 'active';
+        final st = a['status'] as String? ?? 'active';
         if (st != 'cancelled') {
           for (final e in gMap.entries) {
             assigned[e.key] = (assigned[e.key] ?? 0) + e.value;
@@ -120,6 +170,7 @@ class MenaRepository {
         }
         if (st == 'completed') {
           totReceived += _toDouble(a['weight_received']) ?? 0;
+          totRejected += _toDouble(a['rejection_weight_grams']) ?? 0;
           for (final e in rMap.entries) {
             received[e.key] = (received[e.key] ?? 0) + e.value;
           }
@@ -127,21 +178,22 @@ class MenaRepository {
       }
 
       return MenaBatchSummary(
-        batchId:              id,
-        batchLabel:           '#BTL-${id.substring(0, 4).toUpperCase()}',
-        designId:             r['design_id'] as String?,
-        designName:           designs?['name_en'] as String?,
-        designNumber:         designs?['design_number'] as String?,
-        designImage:          designs?['photo_url'] as String?,
+        batchId: id,
+        batchLabel: '#BTL-${id.substring(0, 4).toUpperCase()}',
+        designId: r['design_id'] as String?,
+        designName: designs?['name_en'] as String?,
+        designNumber: designs?['design_number'] as String?,
+        designImage: designs?['photo_url'] as String?,
         receivedIntoMenaAt: DateTime.parse(r['transaction_date'] as String),
-        totalWeightGrams:     totalW,
-        sourceSizeWeights:    srcWeights,
-        sourceSizeJodis:      srcJodis,
-        assignedSizeWeights:  assigned,
-        receivedSizeWeights:  received,
-        assignedSizeJodis:    jodis,
-        totalReceivedGrams:   totReceived,
-        estimatedSets:        0, // enriched by caller using design data
+        totalWeightGrams: totalW,
+        sourceSizeWeights: srcWeights,
+        sourceSizeJodis: srcJodis,
+        assignedSizeWeights: assigned,
+        receivedSizeWeights: received,
+        assignedSizeJodis: jodis,
+        totalReceivedGrams: totReceived,
+        totalRejectedGrams: totRejected,
+        estimatedSets: 0, // enriched by caller using design data
       );
     }).toList();
   }
@@ -158,14 +210,17 @@ class MenaRepository {
         .eq('stage', 'mena')
         .eq('transaction_type', 'give');
     if (status != null) q = q.eq('status', status);
-    final data = await q.order('transaction_date', ascending: false).limit(limit);
+    final data = await q
+        .order('transaction_date', ascending: false)
+        .limit(limit);
     return (data as List<dynamic>)
         .map((e) => MenaTransactionModel.fromMap(e as Map<String, dynamic>))
         .toList();
   }
 
   Future<List<MenaTransactionModel>> fetchActiveAssignmentsForWorker(
-      String workerId) async {
+    String workerId,
+  ) async {
     final data = await _client
         .from(_stTbl)
         .select(_txJoin)
@@ -204,45 +259,51 @@ class MenaRepository {
     required String hisabMonth,
     required String? notes,
     required String userId,
+    required String? targetStage,
   }) async {
-    final result = await _client.rpc('receive_mena_work', params: {
-      'p_give_tx_id':              giveTxId,
-      'p_received_weight_g':       receivedWeightGrams,
-      'p_sets_received':           setsReceived,
-      'p_carry_received':          0,
-      'p_rejection_bangles':       rejectionBangles,
-      'p_rejection_weight_g':      rejectionWeightGrams,
-      'p_rate':                    rate,
-      'p_amount_payable':          amountPayable,
-      'p_receive_date':            receiveDate.toIso8601String(),
-      'p_hisab_month':             hisabMonth,
-      'p_notes':                   notes,
-      'p_user_id':                 userId,
-      'p_size_rejection_jodi':     sizeRejectionJodi,
-      'p_size_rejection_bangles':  sizeRejectionBangles,
-    });
+    final result = await _client.rpc(
+      'receive_mena_work',
+      params: {
+        'p_give_tx_id': giveTxId,
+        'p_received_weight_g': receivedWeightGrams,
+        'p_sets_received': setsReceived,
+        'p_carry_received': 0,
+        'p_rejection_bangles': rejectionBangles,
+        'p_rejection_weight_g': rejectionWeightGrams,
+        'p_rate': rate,
+        'p_amount_payable': amountPayable,
+        'p_receive_date': receiveDate.toIso8601String(),
+        'p_hisab_month': hisabMonth,
+        'p_notes': notes,
+        'p_user_id': userId,
+        'p_size_rejection_jodi': sizeRejectionJodi,
+        'p_size_rejection_bangles': sizeRejectionBangles,
+        'p_target_stage': targetStage,
+      },
+    );
 
     return result as Map<String, dynamic>;
   }
 
   /// Cancel assignment (owner only) — delegates to RPC for safety.
   Future<void> cancelAssignment(String giveTxId, String userId) async {
-    await _client.rpc('cancel_mena_assignment', params: {
-      'p_give_tx_id': giveTxId,
-      'p_user_id':    userId,
-    });
+    await _client.rpc(
+      'cancel_mena_assignment',
+      params: {'p_give_tx_id': giveTxId, 'p_user_id': userId},
+    );
   }
 
   // ── Hisab ──────────────────────────────────────────────────────────────────
 
   /// Fetch hisab summaries for ALL mena workers in a given month.
-  Future<List<MenaHisabSummary>> fetchHisabSummaries(
-      String hisabMonth) async {
+  Future<List<MenaHisabSummary>> fetchHisabSummaries(String hisabMonth) async {
     // All completed (not cancelled) mena transactions for this month
     final txData = await _client
         .from(_stTbl)
-        .select('worker_id, sets_received, carry_bangles_received, amount_payable, '
-                'workers(name, contact, rate)')
+        .select(
+          'worker_id, sets_received, carry_bangles_received, amount_payable, '
+          'workers(name, contact, rate)',
+        )
         .eq('stage', 'mena')
         .eq('transaction_type', 'give')
         .eq('status', 'completed')
@@ -266,37 +327,45 @@ class MenaRepository {
     for (final tx in txData as List) {
       final wId = tx['worker_id'] as String;
       final wMap = tx['workers'] as Map<String, dynamic>?;
-      agg.putIfAbsent(wId, () => {
-        'worker_id':   wId,
-        'worker_name': wMap?['name'] ?? '',
-        'contact':     wMap?['contact'],
-        'rate':        _toDouble(wMap?['rate']) ?? 0,
-        'total_sets':  0.0,
-        'total_carry': 0,
-        'total_earned': 0.0,
-      });
-      agg[wId]!['total_sets']   = (agg[wId]!['total_sets']  as double) + (_toDouble(tx['sets_received']) ?? 0);
-      agg[wId]!['total_carry']  = (agg[wId]!['total_carry'] as int) + ((tx['carry_bangles_received'] as int?) ?? 0);
-      agg[wId]!['total_earned'] = (agg[wId]!['total_earned'] as double) + (_toDouble(tx['amount_payable']) ?? 0);
+      agg.putIfAbsent(
+        wId,
+        () => {
+          'worker_id': wId,
+          'worker_name': wMap?['name'] ?? '',
+          'contact': wMap?['contact'],
+          'rate': _toDouble(wMap?['rate']) ?? 0,
+          'total_sets': 0.0,
+          'total_carry': 0,
+          'total_earned': 0.0,
+        },
+      );
+      agg[wId]!['total_sets'] =
+          (agg[wId]!['total_sets'] as double) +
+          (_toDouble(tx['sets_received']) ?? 0);
+      agg[wId]!['total_carry'] =
+          (agg[wId]!['total_carry'] as int) +
+          ((tx['carry_bangles_received'] as int?) ?? 0);
+      agg[wId]!['total_earned'] =
+          (agg[wId]!['total_earned'] as double) +
+          (_toDouble(tx['amount_payable']) ?? 0);
     }
 
     return agg.values.map((a) {
-      final wId   = a['worker_id'] as String;
+      final wId = a['worker_id'] as String;
       final setmt = settlMap[wId];
       return MenaHisabSummary(
-        workerId:    wId,
-        workerName:  a['worker_name'] as String,
-        contact:     a['contact'] as String?,
+        workerId: wId,
+        workerName: a['worker_name'] as String,
+        contact: a['contact'] as String?,
         defaultRate: a['rate'] as double,
-        totalSets:   a['total_sets'] as double,
-        totalCarry:  a['total_carry'] as int,
+        totalSets: a['total_sets'] as double,
+        totalCarry: a['total_carry'] as int,
         totalEarned: a['total_earned'] as double,
-        totalPaid:   _toDouble(setmt?['balance_paid']) ?? 0,
-        isSettled:   (setmt?['is_settled'] as bool?) ?? false,
-        hisabMonth:  hisabMonth,
+        totalPaid: _toDouble(setmt?['balance_paid']) ?? 0,
+        isSettled: (setmt?['is_settled'] as bool?) ?? false,
+        hisabMonth: hisabMonth,
       );
-    }).toList()
-      ..sort((a, b) => a.workerName.compareTo(b.workerName));
+    }).toList()..sort((a, b) => a.workerName.compareTo(b.workerName));
   }
 
   /// Fetch all completed transactions for one worker in one month (detail view).
@@ -327,14 +396,17 @@ class MenaRepository {
     required String? reference,
     required String userId,
   }) async {
-    await _client.rpc('settle_mena_month', params: {
-      'p_worker_id':   workerId,
-      'p_hisab_month': hisabMonth,
-      'p_amount_paid': amountPaid,
-      'p_payment_mode': paymentMode,
-      'p_reference':   reference,
-      'p_user_id':     userId,
-    });
+    await _client.rpc(
+      'settle_mena_month',
+      params: {
+        'p_worker_id': workerId,
+        'p_hisab_month': hisabMonth,
+        'p_amount_paid': amountPaid,
+        'p_payment_mode': paymentMode,
+        'p_reference': reference,
+        'p_user_id': userId,
+      },
+    );
   }
 
   // ── Mena Rejections (for Metal Tab) ──────────────────────────────────────
@@ -350,22 +422,27 @@ class MenaRepository {
         .eq('status', 'completed')
         .gt('rejection_weight_grams', 0)
         .order('receive_date', ascending: false);
-    
+
     final list = (data as List<dynamic>)
         .map((e) => MenaTransactionModel.fromMap(e as Map<String, dynamic>))
         .toList();
 
     // 2-step fetch for sourceWorkerName
-    final sourceBatchIds = list.map((e) => e.sourceBatchId).whereType<String>().toSet().toList();
+    final sourceBatchIds = list
+        .map((e) => e.sourceBatchId)
+        .whereType<String>()
+        .toSet()
+        .toList();
     if (sourceBatchIds.isNotEmpty) {
       final sourceData = await _client
           .from(_stTbl)
           .select('id, workers(name)')
           .inFilter('id', sourceBatchIds);
-      
+
       final sourceWorkerMap = {
         for (final row in sourceData as List<dynamic>)
-          row['id'] as String: (row['workers'] as Map<String, dynamic>?)?['name'] as String?
+          row['id'] as String:
+              (row['workers'] as Map<String, dynamic>?)?['name'] as String?,
       };
 
       for (int i = 0; i < list.length; i++) {
@@ -376,7 +453,7 @@ class MenaRepository {
         }
       }
     }
-    
+
     return list;
   }
 

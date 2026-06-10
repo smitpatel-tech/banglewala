@@ -24,9 +24,18 @@ class InventoryHomeScreen extends StatelessWidget {
               title: 'Designs',
               subtitle: 'Manage design catalog, sizes and sets',
               icon: Icons.design_services,
+              color: AppColors.secondary,
               onTap: () => context.push('/inventory/designs'),
             ),
-            // other options can be added here
+            const SizedBox(height: 12),
+            _buildOptionCard(
+              context,
+              title: 'Ready Stock',
+              subtitle: 'Finished bangles awaiting sale',
+              icon: Icons.inventory_2_rounded,
+              color: AppColors.primary,
+              onTap: () => context.push('/inventory/stock'),
+            ),
           ],
         ),
       ),
@@ -37,6 +46,7 @@ class InventoryHomeScreen extends StatelessWidget {
     required String title,
     required String subtitle,
     required IconData icon,
+    required Color color,
     required VoidCallback onTap,
   }) {
     return Card(
@@ -53,10 +63,10 @@ class InventoryHomeScreen extends StatelessWidget {
                 width: 60,
                 height: 60,
                 decoration: BoxDecoration(
-                  color: AppColors.secondaryContainer,
+                  color: color.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(icon, size: 32, color: AppColors.secondary),
+                child: Icon(icon, size: 32, color: color),
               ),
               const SizedBox(width: 16),
               Expanded(

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../../core/constants/app_colors.dart';
+import '../../../../shared/widgets/empty_state_widget.dart';
+import '../../../../shared/widgets/loading_widget.dart';
 import '../../providers/packaging_providers.dart';
 import '../../widgets/unpacked_batch_card.dart';
 
@@ -11,38 +14,46 @@ class UnpackedBatchesTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final batchesAsync = ref.watch(unpackedBatchesProvider);
 
-    return batchesAsync.when(
-      data: (batches) {
-        if (batches.isEmpty) {
-          return const Center(
-            child: Text(
-              'No unpacked batches currently.',
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          );
-        }
+    return RefreshIndicator(
+      onRefresh: () async => ref.invalidate(unpackedBatchesProvider),
+      color: AppColors.stagePackaging,
+      child: batchesAsync.when(
+        data: (batches) {
+          if (batches.isEmpty) {
+            return ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: const [
+                SizedBox(height: 120),
+                EmptyStateWidget(
+                  icon: Icons.inventory_2_outlined,
+                  title: 'No Unpacked Batches',
+                  subtitle:
+                      'Batches that complete Mena stage will appear here for packaging.',
+                ),
+              ],
+            );
+          }
 
-        return ListView.separated(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          itemCount: batches.length,
-          separatorBuilder: (context, index) => const SizedBox(height: 12),
-          itemBuilder: (context, index) {
-            final batch = batches[index];
-            return UnpackedBatchCard(batch: batch);
-          },
-        );
-      },
-      loading: () => const Center(
-        child: CircularProgressIndicator(color: AppColors.stagePackaging),
-      ),
-      error: (error, stack) => Center(
-        child: Text(
-          'Error loading batches: $error',
-          style: const TextStyle(color: Colors.red),
+          return ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            itemCount: batches.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 12),
+            itemBuilder: (_, i) => UnpackedBatchCard(batch: batches[i]),
+          );
+        },
+        loading: () => const Padding(
+          padding: EdgeInsets.all(16),
+          child: ShimmerLoading(itemCount: 4),
+        ),
+        error: (error, _) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'Error loading batches:\n$error',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.error),
+            ),
+          ),
         ),
       ),
     );

@@ -358,6 +358,9 @@ class MenaBatchSummary {
   /// Total menaed weight received back (grams).
   final double totalReceivedGrams;
 
+  /// Total menaed weight rejected (grams).
+  final double totalRejectedGrams;
+
   /// Estimated sets from total weight (informational).
   final int estimatedSets;
 
@@ -376,13 +379,19 @@ class MenaBatchSummary {
     this.receivedSizeWeights = const {},
     this.assignedSizeJodis = const {},
     this.totalReceivedGrams = 0,
+    this.totalRejectedGrams = 0,
     this.estimatedSets = 0,
   });
 
   /// Remaining weight per size = source - assigned + received_back.
+  /// All sizes seen in this batch (either from source or assigned).
+  Set<String> get allSizeKeys =>
+      {...sourceSizeWeights.keys, ...assignedSizeWeights.keys};
+
+  /// Remaining weight per size = source - assigned.
   Map<String, double> get remainingSizeWeights {
     final result = <String, double>{};
-    for (final size in sourceSizeWeights.keys) {
+    for (final size in allSizeKeys) {
       final src      = sourceSizeWeights[size] ?? 0;
       final assigned = assignedSizeWeights[size] ?? 0;
       result[size] = (src - assigned).clamp(0.0, double.infinity);
@@ -393,7 +402,8 @@ class MenaBatchSummary {
   /// Remaining Jodis per size = source - assigned.
   Map<String, double> get remainingSizeJodis {
     final result = <String, double>{};
-    for (final size in sourceSizeJodis.keys) {
+    final keys = {...sourceSizeJodis.keys, ...assignedSizeJodis.keys};
+    for (final size in keys) {
       final src      = sourceSizeJodis[size] ?? 0;
       final assigned = assignedSizeJodis[size] ?? 0;
       result[size] = (src - assigned).clamp(0.0, double.infinity);
@@ -415,7 +425,7 @@ class MenaBatchSummary {
 
   MenaBatchStatus get batchStatus {
     if (totalAssignedGrams <= 0) return MenaBatchStatus.unmenaed;
-    if (totalRemainingGrams < 1 && totalReceivedGrams >= totalWeightGrams * 0.85) {
+    if (totalRemainingGrams < 1 && (totalReceivedGrams + totalRejectedGrams) >= totalWeightGrams * 0.85) {
       return MenaBatchStatus.completed;
     }
     if (totalRemainingGrams < 1) return MenaBatchStatus.fullyAssigned;

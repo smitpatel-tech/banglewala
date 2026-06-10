@@ -182,16 +182,42 @@ class _StageTransactionFormScreenState
     // Metal balance check
     final balanceAsync = ref.read(karigarMetalBalanceProvider(worker.id));
     if (balanceAsync.hasValue) {
-      final balanceGrams = balanceAsync.value! * 1000;
-      if (totalGrams > balanceGrams) {
+      // Round both to 3 decimal places (milligram precision) to avoid
+      // false failures from floating-point precision errors in kg→gram
+      // conversion and multi-size summation.
+      final balanceGrams = double.parse((balanceAsync.value! * 1000).toStringAsFixed(3));
+      final roundedTotal = double.parse(totalGrams.toStringAsFixed(3));
+      if (roundedTotal > balanceGrams) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-                'Warning: Total weight (${totalGrams.toStringAsFixed(0)}g) exceeds balance (${balanceGrams.toStringAsFixed(0)}g).'),
+                'Warning: Total weight (${roundedTotal.toStringAsFixed(2)}g) exceeds balance (${balanceGrams.toStringAsFixed(2)}g).'),
             backgroundColor: Colors.orange.shade800,
           ),
         );
         return;
+      }
+    }
+
+
+    // Automatically calculate metal rate per gram based on current inventory
+    double? autoMetalRatePerGram;
+    if (worker.workerType == 'raw_bangles') {
+      try {
+        final purchases = await ref.read(metalPurchasesProvider.future);
+        double totalAvailableWeight = 0;
+        double totalCost = 0;
+        for (final p in purchases) {
+          if (p.availableWeightKg > 0) {
+            totalAvailableWeight += p.availableWeightKg;
+            totalCost += p.availableWeightKg * p.ratePerKg;
+          }
+        }
+        if (totalAvailableWeight > 0) {
+          autoMetalRatePerGram = (totalCost / totalAvailableWeight) / 1000;
+        }
+      } catch (e) {
+        debugPrint('Failed to fetch metal purchases for average rate: $e');
       }
     }
 
@@ -214,6 +240,7 @@ class _StageTransactionFormScreenState
       createdAt: DateTime.now(),
       sizeWeightsGiven: sizeWeights,
       sizeJodiGiven: _sizeJodiMap,
+      metalRatePerGram: autoMetalRatePerGram,
     );
 
     final success = await ref.read(stageTransactionActionProvider.notifier).giveWork(transaction);
@@ -447,9 +474,9 @@ class _StageTransactionFormScreenState
                           suffixText: 'g',
                         ),
                         keyboardType:
-                            const TextInputType.numberWithOptions(decimal: true),
+                            const TextInputType.numberWithOptions(decimal: true, signed: true),
                         onChanged: (val) {
-                          onWeightChanged(val);
+                          onWeightChanged(val.replaceAll(',', '.'));
                         },
                       ),
                     ),
@@ -463,7 +490,7 @@ class _StageTransactionFormScreenState
                           border: OutlineInputBorder(),
                           isDense: true,
                         ),
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
                         onChanged: (_) {
                           _jodiModified[size] = true;
                           _updateTotalJodi();
@@ -690,7 +717,7 @@ class _StageTransactionFormScreenState
                     TextFormField(
                       controller: _jodiController,
                       decoration: const InputDecoration(
-                        labelText: 'Approximate Jodi (Optional)',
+                        labelText: 'Approximate Jodi',
                         border: OutlineInputBorder(),
                         prefixIcon: Icon(Icons.animation),
                       ),
@@ -712,6 +739,8 @@ class _StageTransactionFormScreenState
                     enabled: !isLoading,
                   ),
                   const SizedBox(height: 16),
+
+
 
                   // ── Date ──────────────────────────────────────────────
                   InkWell(

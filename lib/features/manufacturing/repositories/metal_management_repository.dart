@@ -25,6 +25,16 @@ class MetalManagementRepository {
         .toList();
   }
 
+  Future<List<Map<String, dynamic>>> getIssuesForPurchase(String purchaseId) async {
+    final response = await _supabase
+        .from('karigar_metal_given')
+        .select('*, workers(name)')
+        .eq('purchase_ref_id', purchaseId)
+        .order('date', ascending: false);
+
+    return List<Map<String, dynamic>>.from(response as List);
+  }
+
   Future<void> issueMetalToKarigar(KarigarMetalGivenModel issueRecord) async {
     await _supabase.rpc('issue_metal_to_karigar', params: {
       'p_id': issueRecord.id,

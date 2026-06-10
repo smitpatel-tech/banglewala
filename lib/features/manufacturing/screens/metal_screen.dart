@@ -9,6 +9,7 @@ import '../../polish/providers/polish_providers.dart';
 import '../providers/metal_management_provider.dart';
 import '../../../shared/models/scrap_log_model.dart';
 import '../widgets/add_metal_purchase_dialog.dart';
+import '../../../shared/models/metal_purchase_model.dart';
 
 class MetalScreen extends ConsumerWidget {
   const MetalScreen({super.key});
@@ -149,89 +150,102 @@ class _PurchasesTab extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(16)),
               elevation: 0,
               color: Colors.white,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: Colors.blue.shade50,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Icon(Icons.diamond,
-                                  color: Colors.blue.shade700, size: 20),
-                            ),
-                            const SizedBox(width: 12),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  purchase.supplierName,
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 16),
-                                ),
-                                Text(
-                                  DateFormat('dd MMM yyyy')
-                                      .format(purchase.date),
-                                  style: const TextStyle(
-                                      color: Colors.grey, fontSize: 12),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                        Text(
-                          '₹${NumberFormat('#,##,##0.00').format(purchase.computedTotal)}',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                            color: Colors.green.shade700,
-                          ),
-                        ),
-                      ],
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () {
+                  showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
                     ),
-                    const SizedBox(height: 16),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade50,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.grey.shade200),
-                      ),
-                      child: Row(
-                        mainAxisAlignment:
-                            MainAxisAlignment.spaceBetween,
+                    builder: (ctx) => _PurchaseIssuesSheet(purchase: purchase),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          _buildInfoColumn('Available',
-                              '${purchase.availableWeightKg.toStringAsFixed(3)} kg'),
-                          _buildInfoColumn('Total',
-                              '${purchase.weightKg.toStringAsFixed(3)} kg'),
-                          _buildInfoColumn('Rate/kg',
-                              '₹${NumberFormat('#,##,##0').format(purchase.ratePerKg)}'),
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: Colors.blue.shade50,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Icon(Icons.category_outlined,
+                                    color: Colors.blue.shade700, size: 20),
+                              ),
+                              const SizedBox(width: 12),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    purchase.supplierName,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 16),
+                                  ),
+                                  Text(
+                                    DateFormat('dd MMM yyyy')
+                                        .format(purchase.date),
+                                    style: const TextStyle(
+                                        color: Colors.grey, fontSize: 12),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          Text(
+                            '₹${NumberFormat('#,##,##0.00').format(purchase.computedTotal)}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                              color: Colors.green.shade700,
+                            ),
+                          ),
                         ],
                       ),
-                    ),
-                    if (purchase.billNumber != null ||
-                        purchase.notes != null) ...[
-                      const SizedBox(height: 12),
-                      if (purchase.billNumber != null)
-                        Text('Bill: ${purchase.billNumber}',
-                            style: const TextStyle(
-                                color: Colors.black54, fontSize: 13)),
-                      if (purchase.notes != null)
-                        Text('Note: ${purchase.notes}',
-                            style: const TextStyle(
-                                color: Colors.black54, fontSize: 13)),
-                    ]
-                  ],
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade50,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.grey.shade200),
+                        ),
+                        child: Row(
+                          mainAxisAlignment:
+                              MainAxisAlignment.spaceBetween,
+                          children: [
+                            _buildInfoColumn('Available',
+                                '${purchase.availableWeightKg.toStringAsFixed(3)} kg'),
+                            _buildInfoColumn('Total',
+                                '${purchase.weightKg.toStringAsFixed(3)} kg'),
+                            _buildInfoColumn('Rate/kg',
+                                '₹${NumberFormat('#,##,##0').format(purchase.ratePerKg)}'),
+                          ],
+                        ),
+                      ),
+                      if (purchase.billNumber != null ||
+                          purchase.notes != null) ...[
+                        const SizedBox(height: 12),
+                        if (purchase.billNumber != null)
+                          Text('Bill: ${purchase.billNumber}',
+                              style: const TextStyle(
+                                  color: Colors.black54, fontSize: 13)),
+                        if (purchase.notes != null)
+                          Text('Note: ${purchase.notes}',
+                              style: const TextStyle(
+                                  color: Colors.black54, fontSize: 13)),
+                      ]
+                    ],
+                  ),
                 ),
               ),
             );
@@ -253,6 +267,120 @@ class _PurchasesTab extends ConsumerWidget {
             style: const TextStyle(
                 fontWeight: FontWeight.w600, fontSize: 14)),
       ],
+    );
+  }
+}
+
+// ─── Purchase Issues Detail Sheet ─────────────────────────────────────────────
+class _PurchaseIssuesSheet extends ConsumerWidget {
+  final MetalPurchaseModel purchase;
+  const _PurchaseIssuesSheet({required this.purchase});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final issuesAsync = ref.watch(purchaseIssuesProvider(purchase.id));
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(context).padding.bottom + 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 20),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade300,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Given Metal Details', style: AppTextStyles.titleLarge),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.blue.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  'Available: ${(purchase.availableWeightKg * 1000).toStringAsFixed(1)}g',
+                  style: TextStyle(color: Colors.blue.shade700, fontWeight: FontWeight.bold, fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          
+          Flexible(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.6),
+              child: issuesAsync.when(
+                loading: () => const Padding(
+                  padding: EdgeInsets.all(32.0),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (e, _) => Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Text('Error: $e', style: const TextStyle(color: Colors.red)),
+                  ),
+                ),
+                data: (issues) {
+                  if (issues.isEmpty) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 32.0),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.inventory_2_outlined, size: 48, color: Colors.grey),
+                            SizedBox(height: 16),
+                            Text('No metal given from this purchase.', style: TextStyle(color: Colors.grey)),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
+                  
+                  return ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: issues.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final issue = issues[index];
+                      final dateStr = issue['date'] != null 
+                        ? DateFormat('dd MMM yyyy').format(DateTime.parse(issue['date'])) 
+                        : 'Unknown date';
+                      final workerName = issue['workers']?['name'] ?? 'Unknown Karigar';
+                      final weightKg = (issue['weight_kg'] as num?)?.toDouble() ?? 0.0;
+                      final weightG = weightKg * 1000;
+                      
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: CircleAvatar(
+                          backgroundColor: Colors.blue.shade50,
+                          child: Icon(Icons.person_outline, color: Colors.blue.shade700, size: 20),
+                        ),
+                        title: Text(workerName, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        subtitle: Text(dateStr, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                        trailing: Text(
+                          '${weightG.toStringAsFixed(2)}g',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

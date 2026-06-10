@@ -31,6 +31,8 @@ class _GoldReceiveWorkScreenState
   GoldTransactionModel?    _selectedAssignment;
   DesignModel?             _designModel;
   DateTime                 _receiveDate = DateTime.now();
+  /// The stage this batch should go to after Gold.
+  String _nextStage = 'mena'; // default: Mena
 
   // ── Controllers ────────────────────────────────────────────────────────────
   final _receivedWtCtrl    = TextEditingController();
@@ -210,6 +212,7 @@ class _GoldReceiveWorkScreenState
           receiveDate:         _receiveDate,
           notes:               _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
           userId:              profile?.id ?? '',
+          targetStage:         _nextStage,
         );
 
     if (!mounted) return;
@@ -385,7 +388,21 @@ class _GoldReceiveWorkScreenState
 
               const SizedBox(height: 14),
 
+              // ── Step 5: Next Stage ────────────────────────────────────────
+              const SizedBox(height: 20),
+              _step('5', 'Next Stage'),
+              const SizedBox(height: 8),
+              _NextStagePicker(
+                availableStages: const [
+                  ('mena',      'Mena (Enamel)', Icons.format_paint_rounded),
+                  ('packaging', 'Packaging',     Icons.local_shipping_rounded),
+                ],
+                selected: _nextStage,
+                onChanged: (v) => setState(() => _nextStage = v),
+              ),
+
               // Date
+              const SizedBox(height: 14),
               _sectionLabel('Date Received'),
               const SizedBox(height: 8),
               _DatePicker(
@@ -967,5 +984,102 @@ class _DatePicker extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+// ─── Next Stage Picker ────────────────────────────────────────────────────────
+
+class _NextStagePicker extends StatelessWidget {
+  final List<(String, String, IconData)> availableStages;
+  final String selected;
+  final ValueChanged<String> onChanged;
+
+  const _NextStagePicker({
+    required this.availableStages,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Where should this batch go next?',
+            style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: availableStages.map((s) {
+              final (key, label, icon) = s;
+              final isSelected = selected == key;
+              final color = _colorForStage(key);
+              return Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: GestureDetector(
+                    onTap: () => onChanged(key),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? color.withValues(alpha: 0.12)
+                            : AppColors.background,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isSelected ? color : AppColors.border,
+                          width: isSelected ? 1.5 : 1,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon,
+                              size: 22,
+                              color: isSelected
+                                  ? color
+                                  : AppColors.textSecondary),
+                          const SizedBox(height: 6),
+                          Text(
+                            label,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: isSelected
+                                  ? color
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color _colorForStage(String key) {
+    switch (key) {
+      case 'mena':      return AppColors.stageMena;
+      case 'packaging': return AppColors.stagePackaging;
+      default:          return AppColors.primary;
+    }
   }
 }

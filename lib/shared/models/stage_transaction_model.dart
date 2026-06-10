@@ -30,6 +30,9 @@ class StageTransactionModel {
   final Map<String, double> sizeJodiGiven;
   /// Per-size Jodi counts received
   final Map<String, double> sizeJodiReceived;
+  /// Raw metal purchase rate in ₹ per gram (only set for raw_bangles stage)
+  final double? metalRatePerGram;
+
 
   const StageTransactionModel({
     required this.id,
@@ -58,6 +61,7 @@ class StageTransactionModel {
     this.sizeWeightsReceived = const {},
     this.sizeJodiGiven = const {},
     this.sizeJodiReceived = const {},
+    this.metalRatePerGram,
   });
 
   bool get isGive => transactionType == 'give';
@@ -136,6 +140,9 @@ class StageTransactionModel {
       sizeWeightsReceived: _parseWeightMap(map['size_weights_received']),
       sizeJodiGiven: _parseWeightMap(map['size_jodi_given']),
       sizeJodiReceived: _parseWeightMap(map['size_jodi_received']),
+      metalRatePerGram: map['metal_rate_per_gram'] != null
+          ? (map['metal_rate_per_gram'] as num).toDouble()
+          : null,
     );
   }
 
@@ -166,5 +173,6 @@ class StageTransactionModel {
         if (sizeWeightsReceived.isNotEmpty) 'size_weights_received': sizeWeightsReceived,
         if (sizeJodiGiven.isNotEmpty) 'size_jodi_given': sizeJodiGiven,
         if (sizeJodiReceived.isNotEmpty) 'size_jodi_received': sizeJodiReceived,
+        if (metalRatePerGram != null) 'metal_rate_per_gram': metalRatePerGram,
       };
 }

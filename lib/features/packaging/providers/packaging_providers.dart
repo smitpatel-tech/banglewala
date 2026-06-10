@@ -7,7 +7,17 @@ final unpackedBatchesProvider = Provider<AsyncValue<List<BatchTrackingModel>>>((
 
   return activeBatchesAsync.whenData((batches) {
     return batches
-        .where((batch) => batch.currentStage == TrackingStage.packaging)
+        .where((batch) => batch.currentStage == TrackingStage.packaging && batch.packagingEntries.isEmpty)
+        .toList();
+  });
+});
+
+final activePackagingBatchesProvider = Provider<AsyncValue<List<BatchTrackingModel>>>((ref) {
+  final activeBatchesAsync = ref.watch(activeBatchesProvider);
+
+  return activeBatchesAsync.whenData((batches) {
+    return batches
+        .where((batch) => batch.currentStage == TrackingStage.packaging && batch.packagingEntries.any((e) => e.isActive))
         .toList();
   });
 });

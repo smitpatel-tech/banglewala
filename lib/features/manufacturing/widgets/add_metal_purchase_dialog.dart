@@ -21,7 +21,7 @@ class _AddMetalPurchaseDialogState extends ConsumerState<AddMetalPurchaseDialog>
   final _notesController = TextEditingController();
 
   DateTime _selectedDate = DateTime.now();
-  String _selectedMetalType = 'silver';
+  String _selectedMetalType = 'brass';
 
   double _totalCost = 0.0;
 
@@ -180,12 +180,11 @@ class _AddMetalPurchaseDialogState extends ConsumerState<AddMetalPurchaseDialog>
                   decoration: InputDecoration(
                     labelText: 'Metal Type',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    prefixIcon: const Icon(Icons.diamond_outlined),
+                    prefixIcon: const Icon(Icons.category_outlined),
                   ),
                   items: const [
-                    DropdownMenuItem(value: 'silver', child: Text('Silver')),
-                    DropdownMenuItem(value: 'gold', child: Text('Gold')),
                     DropdownMenuItem(value: 'brass', child: Text('Brass')),
+                    DropdownMenuItem(value: 'copper', child: Text('Copper')),
                     DropdownMenuItem(value: 'other', child: Text('Other')),
                   ],
                   onChanged: (val) {

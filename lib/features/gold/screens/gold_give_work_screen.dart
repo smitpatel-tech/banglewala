@@ -200,15 +200,15 @@ class _GoldGiveWorkScreenState extends ConsumerState<GoldGiveWorkScreen> {
             // Rate field (auto-filled from karigar default, editable)
             if (_selectedWorker != null) ...[
               const SizedBox(height: 16),
-              _sectionLabel('Rate per Kg (₹)'),
+              _sectionLabel('Rate per gram (₹)'),
               const SizedBox(height: 8),
               _textField(
                 controller: _rateCtrl,
-                label: 'Rate per Kg (₹)',
+                label: 'Rate per gram (₹)',
                 icon: Icons.currency_rupee_rounded,
-                keyboard: const TextInputType.numberWithOptions(decimal: true),
+                keyboard: const TextInputType.numberWithOptions(decimal: true, signed: true),
                 enabled: !isLoading,
-                helperText: 'Gold karigar rate is per kilogram of golded bangles',
+                helperText: 'Gold karigar rate is per gram',
                 validator: (v) => (double.tryParse(v ?? '') == null)
                     ? 'Enter a valid rate'
                     : null,
@@ -301,7 +301,7 @@ class _GoldGiveWorkScreenState extends ConsumerState<GoldGiveWorkScreen> {
                           decoration: InputDecoration(
                             labelText: 'Weight (g)',
                             suffixText: remaining > 0
-                                ? 'Max ${remaining.toStringAsFixed(0)}g'
+                                ? 'Max ${remaining.toStringAsFixed(2)}g'
                                 : null,
                             suffixStyle: const TextStyle(
                                 fontSize: 11,
@@ -312,10 +312,12 @@ class _GoldGiveWorkScreenState extends ConsumerState<GoldGiveWorkScreen> {
                                 horizontal: 12, vertical: 14),
                           ),
                           validator: (v) {
-                            final val = double.tryParse(v ?? '') ?? 0;
+                            final val = double.tryParse(v?.replaceAll(',', '.') ?? '') ?? 0;
                             if (val < 0) return 'Cannot be negative';
-                            if (remaining > 0 && val > remaining) {
-                              return 'Exceeds remaining (${remaining.toStringAsFixed(0)}g)';
+                            if (remaining > 0 &&
+                                double.parse(val.toStringAsFixed(3)) >
+                                    double.parse(remaining.toStringAsFixed(3))) {
+                              return 'Exceeds remaining (${remaining.toStringAsFixed(2)}g)';
                             }
                             return null;
                           },
@@ -327,7 +329,7 @@ class _GoldGiveWorkScreenState extends ConsumerState<GoldGiveWorkScreen> {
                         child: TextFormField(
                           controller: _jodiCtrl[e.key],
                           keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
+                              decimal: true, signed: true),
                           enabled: !isLoading,
                           onChanged: (_) => setState(() {}),
                           decoration: InputDecoration(
@@ -350,8 +352,8 @@ class _GoldGiveWorkScreenState extends ConsumerState<GoldGiveWorkScreen> {
                 _summaryCard(totalWeight, totalJodi),
                 const SizedBox(height: 4),
               ],
-            ] else if (_selectedBatch == null) ...[
-              // No batch: show manual size entry
+            ] else ...[
+              // No known size breakdown from batch: show manual size entry
               _sectionLabel('Weight to Give by Size (grams)'),
               const SizedBox(height: 8),
               ...kAllBangleSizes.map((size) => Padding(
@@ -378,8 +380,8 @@ class _GoldGiveWorkScreenState extends ConsumerState<GoldGiveWorkScreen> {
                                 size, () => TextEditingController()),
                             keyboardType:
                                 const TextInputType.numberWithOptions(
-                                    decimal: true),
-                            onChanged: (_) => setState(() {}),
+                                    decimal: true, signed: true),
+                            onChanged: (val) => _recalcJodi(size, val.replaceAll(',', '.')),
                             decoration: InputDecoration(
                               labelText: 'Weight (g)',
                               border: OutlineInputBorder(
@@ -395,7 +397,8 @@ class _GoldGiveWorkScreenState extends ConsumerState<GoldGiveWorkScreen> {
                           child: TextFormField(
                             controller: _jodiCtrl.putIfAbsent(
                                 size, () => TextEditingController()),
-                            keyboardType: TextInputType.number,
+                            keyboardType: const TextInputType.numberWithOptions(
+                                decimal: true, signed: true),
                             onChanged: (_) => setState(() {}),
                             decoration: InputDecoration(
                               labelText: 'Jodi',

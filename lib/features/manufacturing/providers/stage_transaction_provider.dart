@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/supabase_service.dart';
 import '../../../shared/models/stage_transaction_model.dart';
+import '../../dashboard/providers/tracking_providers.dart';
 import '../repositories/stage_transaction_repository.dart';
+import '../../inventory/providers/stock_providers.dart';
 
 /// Provider for the StageTransactionRepository.
 final stageTransactionRepositoryProvider = Provider<StageTransactionRepository>((ref) {
@@ -71,6 +73,8 @@ class StageTransactionActionNotifier extends Notifier<AsyncValue<void>> {
     required double? amountPayable,
     required String? notes,
     required DateTime receiveDate,
+    String? stage, // pass the stage of the transaction being received
+    String? masterBatchId, // pass the root raw_bangles transaction id
     Map<String, double> sizeWeightsReceived = const {},
     Map<String, double> sizeJodiReceived = const {},
   }) async {
@@ -88,11 +92,30 @@ class StageTransactionActionNotifier extends Notifier<AsyncValue<void>> {
         sizeWeightsReceived: sizeWeightsReceived,
         sizeJodiReceived: sizeJodiReceived,
       );
+
+      // When packaging stage is completed, the batch enters inventory.
+      // Calculate the manufacturing cost per jodi now.
+      if (stage == 'packaging' && masterBatchId != null) {
+        try {
+          await SupabaseService.client.rpc(
+            'calculate_batch_cost',
+            params: {'p_master_batch_id': masterBatchId},
+          );
+        } catch (e) {
+          // Non-fatal — cost calculation failure should not block inventory
+          // ignore: avoid_print
+          print('Cost calculation failed for $masterBatchId: $e');
+        }
+      }
+
       // Refresh all affected providers
       ref.invalidate(activeWorkerTasksProvider(workerId));
       ref.invalidate(rawBanglesTransactionsProvider);
       ref.invalidate(recentTransactionsProvider);
       ref.invalidate(manufacturingDashboardStatsProvider);
+      ref.invalidate(activeBatchesProvider);
+      ref.invalidate(completedBatchesProvider);
+      ref.invalidate(completedBatchesRawProvider); // refresh inventory
       state = const AsyncValue.data(null);
       return true;
     } catch (e, st) {

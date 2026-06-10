@@ -209,9 +209,9 @@ class _MenaGiveWorkScreenState extends ConsumerState<MenaGiveWorkScreen> {
                 controller: _rateCtrl,
                 label: 'Rate per Set',
                 icon: Icons.currency_rupee_rounded,
-                keyboard: const TextInputType.numberWithOptions(decimal: true),
+                keyboard: const TextInputType.numberWithOptions(decimal: true, signed: true),
                 enabled: !isLoading,
-                validator: (v) => (double.tryParse(v ?? '') == null)
+                validator: (v) => (double.tryParse(v?.replaceAll(',', '.') ?? '') == null)
                     ? 'Enter a valid rate'
                     : null,
               ),
@@ -269,13 +269,13 @@ class _MenaGiveWorkScreenState extends ConsumerState<MenaGiveWorkScreen> {
                         child: TextFormField(
                           controller: e.value,
                           keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
+                              decimal: true, signed: true),
                           enabled: !isLoading,
-                          onChanged: (v) => _recalc(e.key, v),
+                          onChanged: (v) => _recalc(e.key, v.replaceAll(',', '.')),
                           decoration: InputDecoration(
                             labelText: 'Weight (g)',
                             suffixText: remaining > 0
-                                ? 'Max ${remaining.toStringAsFixed(0)}g'
+                                ? 'Max ${remaining.toStringAsFixed(2)}g'
                                 : null,
                             suffixStyle: const TextStyle(
                                 fontSize: 11,
@@ -286,10 +286,12 @@ class _MenaGiveWorkScreenState extends ConsumerState<MenaGiveWorkScreen> {
                                 horizontal: 12, vertical: 14),
                           ),
                           validator: (v) {
-                            final val = double.tryParse(v ?? '') ?? 0;
+                            final val = double.tryParse(v?.replaceAll(',', '.') ?? '') ?? 0;
                             if (val < 0) return 'Cannot be negative';
-                            if (remaining > 0 && val > remaining) {
-                              return 'Exceeds remaining (${remaining.toStringAsFixed(0)}g)';
+                            if (remaining > 0 &&
+                                double.parse(val.toStringAsFixed(3)) >
+                                    double.parse(remaining.toStringAsFixed(3))) {
+                              return 'Exceeds remaining (${remaining.toStringAsFixed(2)}g)';
                             }
                             return null;
                           },
@@ -300,7 +302,7 @@ class _MenaGiveWorkScreenState extends ConsumerState<MenaGiveWorkScreen> {
                         flex: 3,
                         child: TextFormField(
                           controller: _jodiCtrl[e.key],
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
                           enabled: !isLoading,
                           decoration: InputDecoration(
                             labelText: 'Jodi',
@@ -315,8 +317,8 @@ class _MenaGiveWorkScreenState extends ConsumerState<MenaGiveWorkScreen> {
                   ),
                 );
               }),
-            ] else if (_selectedBatch == null) ...[
-              // No batch: show manual size entry
+            ] else ...[
+              // No known size breakdown from batch: show manual size entry
               _sectionLabel('Weight to Give by Size (grams)'),
               const SizedBox(height: 8),
               ...kAllBangleSizes.map((size) => Padding(
@@ -343,8 +345,8 @@ class _MenaGiveWorkScreenState extends ConsumerState<MenaGiveWorkScreen> {
                                 size, () => TextEditingController()),
                             keyboardType:
                                 const TextInputType.numberWithOptions(
-                                    decimal: true),
-                            onChanged: (v) => _recalc(size, v),
+                                    decimal: true, signed: true),
+                            onChanged: (v) => _recalc(size, v.replaceAll(',', '.')),
                             decoration: InputDecoration(
                               labelText: 'Weight (g)',
                               border: OutlineInputBorder(
@@ -360,7 +362,7 @@ class _MenaGiveWorkScreenState extends ConsumerState<MenaGiveWorkScreen> {
                           child: TextFormField(
                             controller: _jodiCtrl.putIfAbsent(
                                 size, () => TextEditingController()),
-                            keyboardType: TextInputType.number,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
                             decoration: InputDecoration(
                               labelText: 'Jodi',
                               border: OutlineInputBorder(

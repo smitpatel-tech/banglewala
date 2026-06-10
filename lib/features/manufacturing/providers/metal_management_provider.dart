@@ -19,6 +19,12 @@ final metalPurchasesProvider = FutureProvider<List<MetalPurchaseModel>>((ref) as
   return repository.getMetalPurchases();
 });
 
+/// FutureProviderFamily to fetch metal issues linked to a specific purchase.
+final purchaseIssuesProvider = FutureProvider.family<List<Map<String, dynamic>>, String>((ref, purchaseId) async {
+  final repository = ref.watch(metalManagementRepositoryProvider);
+  return repository.getIssuesForPurchase(purchaseId);
+});
+
 /// FutureProvider to fetch scrap logs.
 final scrapLogsProvider = FutureProvider<List<ScrapLogModel>>((ref) async {
   final repository = ref.watch(metalManagementRepositoryProvider);

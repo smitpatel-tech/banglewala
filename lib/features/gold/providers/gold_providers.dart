@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/supabase_service.dart';
 import '../../../shared/models/worker_model.dart';
+import '../../dashboard/providers/tracking_providers.dart';
 import '../models/gold_models.dart';
 import '../repositories/gold_repository.dart';
 import '../utils/gold_calculations.dart';
@@ -107,6 +108,8 @@ class GoldGiveWorkNotifier extends Notifier<GoldActionState> {
     ref.invalidate(goldBatchSummariesProvider);
     ref.invalidate(goldActiveAssignmentsProvider);
     ref.invalidate(goldActiveAssignmentsForWorkerProvider);
+    ref.invalidate(activeBatchesProvider);
+    ref.invalidate(completedBatchesProvider);
   }
 }
 
@@ -133,6 +136,7 @@ class GoldReceiveWorkNotifier extends Notifier<GoldActionState> {
     required DateTime receiveDate,
     required String? notes,
     required String userId,
+    required String? targetStage,
   }) async {
     state = const GoldActionState(isLoading: true);
     try {
@@ -150,6 +154,7 @@ class GoldReceiveWorkNotifier extends Notifier<GoldActionState> {
             hisabMonth: hisabMonth,
             notes: notes,
             userId: userId,
+            targetStage: targetStage,
           );
       _invalidateAll(workerId, hisabMonth);
       state = const GoldActionState();
@@ -166,6 +171,8 @@ class GoldReceiveWorkNotifier extends Notifier<GoldActionState> {
     ref.invalidate(goldCompletedAssignmentsProvider);
     ref.invalidate(goldActiveAssignmentsForWorkerProvider(workerId));
     ref.invalidate(goldHisabSummariesProvider(hisabMonth));
+    ref.invalidate(activeBatchesProvider);
+    ref.invalidate(completedBatchesProvider);
   }
 }
 

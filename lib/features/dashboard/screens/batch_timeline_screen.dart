@@ -18,11 +18,13 @@ class BatchTimelineScreen extends StatelessWidget {
     final isSplit = batch.polishEntries.length > 1 ||
         batch.goldEntries.length > 1 ||
         batch.menaEntries.length > 1;
+    final skipped = batch.skippedStages;
+    final hasSkips = skipped.isNotEmpty;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         title: Column(
@@ -30,15 +32,13 @@ class BatchTimelineScreen extends StatelessWidget {
           children: [
             Text(
               batch.batchLabel,
-              style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 18,
-                  color: AppColors.primary),
+              style: AppTextStyles.pageTitle.copyWith(fontSize: 20),
             ),
             if (batch.designName != null)
-              Text(batch.designName!,
-                  style: const TextStyle(
-                      fontSize: 13, color: AppColors.textSecondary)),
+              Text(
+                batch.designName!,
+                style: AppTextStyles.metadata,
+              ),
           ],
         ),
       ),
@@ -62,6 +62,10 @@ class BatchTimelineScreen extends StatelessWidget {
                 if (isSplit) ...[
                   const SizedBox(width: 8),
                   _chip('Split Batch', AppColors.warning),
+                ],
+                if (hasSkips) ...[
+                  const SizedBox(width: 8),
+                  _chip('Skipped Stages', AppColors.textSecondary),
                 ],
               ],
             ),
@@ -97,7 +101,9 @@ class BatchTimelineScreen extends StatelessWidget {
               ),
 
             // ── Gold Stage ────────────────────────────────────────────────
-            if (batch.goldEntries.isEmpty)
+            if (skipped.contains(TrackingStage.gold))
+              _SkippedRow(label: 'Gold', color: AppColors.stageGold)
+            else if (batch.goldEntries.isEmpty)
               _PendingRow(label: 'Gold', color: AppColors.stageGold)
             else
               _StageRow(
@@ -108,7 +114,9 @@ class BatchTimelineScreen extends StatelessWidget {
               ),
 
             // ── Mena Stage ────────────────────────────────────────────────
-            if (batch.menaEntries.isEmpty)
+            if (skipped.contains(TrackingStage.mena))
+              _SkippedRow(label: 'Mena', color: AppColors.stageMena)
+            else if (batch.menaEntries.isEmpty)
               _PendingRow(label: 'Mena', color: AppColors.stageMena)
             else
               _StageRow(
@@ -118,8 +126,18 @@ class BatchTimelineScreen extends StatelessWidget {
                 entries: batch.menaEntries,
               ),
 
-            // ── Packaging – always pending for now ────────────────────────
-            _PendingRow(label: 'Packaging', color: const Color(0xFF0891B2)),
+            // ── Packaging Stage ───────────────────────────────────────────
+            if (skipped.contains(TrackingStage.packaging))
+              _SkippedRow(label: 'Packaging', color: const Color(0xFF0891B2))
+            else if (batch.packagingEntries.isEmpty)
+              _PendingRow(label: 'Packaging', color: const Color(0xFF0891B2))
+            else
+              _StageRow(
+                stageName: 'Packaging',
+                stageIcon: Icons.inventory_2_rounded,
+                stageColor: const Color(0xFF0891B2),
+                entries: batch.packagingEntries,
+              ),
 
             const SizedBox(height: 32),
           ],
@@ -236,6 +254,27 @@ class _SplitBranchRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (entries.length > 2) {
+      // If 3 or more branches, stack vertically so they remain fully visible
+      // without needing horizontal scroll, which is better for mobile UX.
+      return Padding(
+        padding: const EdgeInsets.only(left: 16, top: 8),
+        child: Column(
+          children: entries.asMap().entries.map((e) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _EntryCard(
+                entry: e.value,
+                color: color,
+                branchIndex: e.key + 1,
+              ),
+            );
+          }).toList(),
+        ),
+      );
+    }
+
+    // If exactly 2 branches, keep the nice horizontal T-branch design
     return Column(
       children: [
         // Horizontal branching line
@@ -256,14 +295,10 @@ class _SplitBranchRow extends StatelessWidget {
                   left: i == 0 ? 0 : 4,
                   right: i == entries.length - 1 ? 0 : 4,
                 ),
-                child: Column(
-                  children: [
-                    _EntryCard(
-                      entry: entries[i],
-                      color: color,
-                      branchIndex: i + 1,
-                    ),
-                  ],
+                child: _EntryCard(
+                  entry: entries[i],
+                  color: color,
+                  branchIndex: i + 1,
                 ),
               ),
             );
@@ -601,6 +636,101 @@ class _PendingRow extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// _SkippedRow — visually distinct "skipped" stage row
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _SkippedRow extends StatelessWidget {
+  final String label;
+  final Color color;
+
+  const _SkippedRow({required this.label, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        // Dashed vertical connector
+        Padding(
+          padding: const EdgeInsets.only(left: 15),
+          child: SizedBox(
+            width: 2,
+            height: 20,
+            child: CustomPaint(
+              painter: _DashedLinePainter(color: AppColors.textHint),
+            ),
+          ),
+        ),
+        Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.textHint, width: 1.5),
+                color: AppColors.background,
+              ),
+              child: const Icon(Icons.not_interested_rounded,
+                  size: 14, color: AppColors.textHint),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: const TextStyle(
+                  fontSize: 14,
+                  color: AppColors.textHint,
+                  fontWeight: FontWeight.w500,
+                  decoration: TextDecoration.lineThrough,
+                  decorationColor: AppColors.textHint),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: AppColors.textHint.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: const Text('Skipped',
+                  style: TextStyle(
+                      fontSize: 10,
+                      color: AppColors.textHint,
+                      fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _DashedLinePainter — dashed vertical line for skipped stage connector
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _DashedLinePainter extends CustomPainter {
+  final Color color;
+  const _DashedLinePainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 2;
+    const dashHeight = 4.0;
+    const gap = 3.0;
+    double y = 0;
+    while (y < size.height) {
+      canvas.drawLine(Offset(size.width / 2, y),
+          Offset(size.width / 2, (y + dashHeight).clamp(0, size.height)), paint);
+      y += dashHeight + gap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedLinePainter old) => old.color != color;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // _VertConnector — thin vertical line between stages
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -611,14 +741,52 @@ class _VertConnector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(left: 15),
-      child: Container(
-        width: 2,
-        height: 20,
-        color: color,
+      padding: const EdgeInsets.only(left: 9),
+      child: SizedBox(
+        width: 14,
+        height: 24,
+        child: CustomPaint(
+          painter: _ArrowConnectorPainter(color: color),
+        ),
       ),
     );
   }
+}
+
+class _ArrowConnectorPainter extends CustomPainter {
+  final Color color;
+  const _ArrowConnectorPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final cx = size.width / 2;
+    
+    // Draw vertical line
+    canvas.drawLine(
+      Offset(cx, 0),
+      Offset(cx, size.height),
+      paint,
+    );
+
+    // Draw arrowhead at the bottom
+    final arrowSize = 5.0;
+    final path = Path()
+      ..moveTo(cx - arrowSize, size.height - arrowSize)
+      ..lineTo(cx, size.height)
+      ..lineTo(cx + arrowSize, size.height - arrowSize);
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_ArrowConnectorPainter old) => old.color != color;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -690,23 +858,25 @@ class _SummaryCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            stageColor.withValues(alpha: 0.15),
-            stageColor.withValues(alpha: 0.05)
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(16),
-        border:
-            Border.all(color: stageColor.withValues(alpha: 0.3)),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
       ),
       child: Row(
         children: [
+          // Left color stripe
+          Container(
+            width: 4,
+            height: 48,
+            decoration: BoxDecoration(
+              color: stageColor,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 16),
           _statCol('Current Stage', _stageName(stage), stageColor),
           Container(
-              width: 1, height: 40, color: stageColor.withValues(alpha: 0.2)),
+              width: 1, height: 40, color: AppColors.border),
           _statCol(
             'Weight',
             batch.currentWeight != null
@@ -715,7 +885,7 @@ class _SummaryCard extends StatelessWidget {
             AppColors.textPrimary,
           ),
           Container(
-              width: 1, height: 40, color: stageColor.withValues(alpha: 0.2)),
+              width: 1, height: 40, color: AppColors.border),
           _statCol(
               'Splits',
               '${batch.polishEntries.isEmpty ? 1 : batch.polishEntries.length}×',

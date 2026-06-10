@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../shared/widgets/loading_widget.dart';
@@ -12,7 +13,8 @@ class DashboardBatchesScreen extends ConsumerStatefulWidget {
   const DashboardBatchesScreen({super.key});
 
   @override
-  ConsumerState<DashboardBatchesScreen> createState() => _DashboardBatchesScreenState();
+  ConsumerState<DashboardBatchesScreen> createState() =>
+      _DashboardBatchesScreenState();
 }
 
 class _DashboardBatchesScreenState extends ConsumerState<DashboardBatchesScreen>
@@ -25,7 +27,8 @@ class _DashboardBatchesScreenState extends ConsumerState<DashboardBatchesScreen>
   void initState() {
     super.initState();
     _tabCtrl = TabController(length: 2, vsync: this);
-    _searchCtrl.addListener(() => setState(() => _query = _searchCtrl.text.trim().toLowerCase()));
+    _searchCtrl.addListener(
+        () => setState(() => _query = _searchCtrl.text.trim().toLowerCase()));
   }
 
   @override
@@ -41,7 +44,9 @@ class _DashboardBatchesScreenState extends ConsumerState<DashboardBatchesScreen>
       final label = b.batchLabel.toLowerCase();
       final name = (b.designName ?? '').toLowerCase();
       final num = (b.designNumber ?? '').toLowerCase();
-      return label.contains(_query) || name.contains(_query) || num.contains(_query);
+      return label.contains(_query) ||
+          name.contains(_query) ||
+          num.contains(_query);
     }).toList();
   }
 
@@ -58,58 +63,67 @@ class _DashboardBatchesScreenState extends ConsumerState<DashboardBatchesScreen>
             pinned: true,
             floating: true,
             backgroundColor: AppColors.surface,
-            title: const Text('Batches'),
+            elevation: 0,
+            shadowColor: Colors.transparent,
+            surfaceTintColor: Colors.transparent,
+            title: const Text(
+              'Batches',
+              style: AppTextStyles.pageTitle,
+            ),
             actions: [
               IconButton(
-                icon: const Icon(Icons.refresh_rounded),
+                icon: const Icon(Icons.refresh_rounded,
+                    color: AppColors.textSecondary, size: 20),
                 onPressed: () {
                   ref.invalidate(activeBatchesProvider);
                   ref.invalidate(completedBatchesProvider);
                 },
               ),
+              const SizedBox(width: 4),
             ],
             bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(104),
-              child: Column(
-                children: [
-                  // Search bar
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: TextField(
-                      controller: _searchCtrl,
-                      decoration: InputDecoration(
-                        hintText: 'Search by batch no. or design name...',
-                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                        suffixIcon: _query.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear_rounded, size: 18),
-                                onPressed: () => _searchCtrl.clear(),
-                              )
-                            : null,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
+              preferredSize: const Size.fromHeight(96),
+              child: Container(
+                color: AppColors.surface,
+                child: Column(
+                  children: [
+                    // Search bar
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: TextField(
+                        controller: _searchCtrl,
+                        style: AppTextStyles.bodyMedium,
+                        decoration: InputDecoration(
+                          hintText: 'Search batch, design...',
+                          hintStyle: AppTextStyles.metadata,
+                          prefixIcon: const Icon(Icons.search_rounded,
+                              size: 18, color: AppColors.textHint),
+                          suffixIcon: _query.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear_rounded,
+                                      size: 16, color: AppColors.textHint),
+                                  onPressed: () => _searchCtrl.clear(),
+                                )
+                              : null,
+                          contentPadding:
+                              const EdgeInsets.symmetric(vertical: 10),
+                          isDense: true,
                         ),
-                        filled: true,
-                        fillColor: AppColors.surfaceVariant,
                       ),
                     ),
-                  ),
-                  // Tabs
-                  TabBar(
-                    controller: _tabCtrl,
-                    labelColor: AppColors.primary,
-                    unselectedLabelColor: AppColors.textSecondary,
-                    indicatorColor: AppColors.primary,
-                    indicatorWeight: 3,
-                    labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                    tabs: const [
-                      Tab(text: 'Active'),
-                      Tab(text: 'Completed'),
-                    ],
-                  ),
-                ],
+                    // Tabs
+                    TabBar(
+                      controller: _tabCtrl,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 16),
+                      tabs: const [
+                        Tab(text: 'Active'),
+                        Tab(text: 'Completed'),
+                      ],
+                    ),
+                    const SizedBox(height: 1),
+                  ],
+                ),
               ),
             ),
           ),
@@ -117,15 +131,18 @@ class _DashboardBatchesScreenState extends ConsumerState<DashboardBatchesScreen>
         body: TabBarView(
           controller: _tabCtrl,
           children: [
-            // ── Active Tab ─────────────────────────────────────────────────
+            // ── Active ────────────────────────────────────────────────────
             activeBatchesAsync.when(
               data: (batches) {
                 final filtered = _filter(batches);
                 if (filtered.isEmpty) {
                   return EmptyStateWidget(
                     title: _query.isEmpty
-                        ? 'No active batches in the factory.'
-                        : 'No batches match "$_query".',
+                        ? 'No active batches'
+                        : 'No results for "$_query"',
+                    subtitle: _query.isEmpty
+                        ? 'Give work to a karigar to start tracking.'
+                        : null,
                     icon: Icons.inventory_2_outlined,
                   );
                 }
@@ -135,28 +152,33 @@ class _DashboardBatchesScreenState extends ConsumerState<DashboardBatchesScreen>
                 );
               },
               loading: () => const ShimmerLoading(),
-              error: (e, _) => Center(child: Text('Error: $e')),
+              error: (e, _) => Center(
+                child: Text('Error: $e', style: AppTextStyles.metadata),
+              ),
             ),
 
-            // ── Completed Tab ──────────────────────────────────────────────
+            // ── Completed ─────────────────────────────────────────────────
             completedBatchesAsync.when(
               data: (batches) {
                 final filtered = _filter(batches);
                 if (filtered.isEmpty) {
                   return EmptyStateWidget(
                     title: _query.isEmpty
-                        ? 'No completed batches yet.'
-                        : 'No batches match "$_query".',
+                        ? 'No completed batches yet'
+                        : 'No results for "$_query"',
                     icon: Icons.check_circle_outline_rounded,
                   );
                 }
                 return RefreshIndicator(
-                  onRefresh: () async => ref.invalidate(completedBatchesProvider),
+                  onRefresh: () async =>
+                      ref.invalidate(completedBatchesProvider),
                   child: _BatchList(batches: filtered),
                 );
               },
               loading: () => const ShimmerLoading(),
-              error: (e, _) => Center(child: Text('Error: $e')),
+              error: (e, _) => Center(
+                child: Text('Error: $e', style: AppTextStyles.metadata),
+              ),
             ),
           ],
         ),
@@ -174,7 +196,7 @@ class _BatchList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       itemCount: batches.length,
       itemBuilder: (context, index) => _BatchCard(batch: batches[index]),
     );
@@ -190,101 +212,149 @@ class _BatchCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final stage = batch.currentStage;
+    final stageColor = _stageColor(stage);
+    final stageName = _stageName(stage);
+    final weight = batch.currentWeight;
+    final weightStr = weight != null
+        ? '${weight.toStringAsFixed(2)}g'
+        : '—';
 
-    return Card(
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: AppColors.border),
-      ),
-      color: Colors.white,
-      child: InkWell(
-        onTap: () => context.push('/dashboard/batch/${batch.masterBatchId}', extra: batch),
-        borderRadius: BorderRadius.circular(14),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ── Header Row ────────────────────────────────────────────────
-              Row(
-                children: [
-                  // Batch number chip
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      batch.batchLabel,
-                      style: AppTextStyles.labelLarge.copyWith(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  // Stage badge
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: _stageColor(stage).withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      _stageName(stage),
-                      style: AppTextStyles.labelSmall.copyWith(color: _stageColor(stage)),
-                    ),
-                  ),
-                ],
-              ),
+    // Last movement date
+    String lastUpdated = '—';
+    final dates = <DateTime?>[
+      batch.rawGivenDate,
+      batch.rawReceiveDate,
+      if (batch.polishEntries.isNotEmpty) batch.polishEntries.last.givenDate,
+      if (batch.polishEntries.isNotEmpty) batch.polishEntries.last.receiveDate,
+      if (batch.goldEntries.isNotEmpty) batch.goldEntries.last.givenDate,
+      if (batch.goldEntries.isNotEmpty) batch.goldEntries.last.receiveDate,
+      if (batch.menaEntries.isNotEmpty) batch.menaEntries.last.givenDate,
+      if (batch.menaEntries.isNotEmpty) batch.menaEntries.last.receiveDate,
+    ].whereType<DateTime>().toList();
+    if (dates.isNotEmpty) {
+      dates.sort((a, b) => b.compareTo(a));
+      lastUpdated = DateFormat('d MMM').format(dates.first);
+    }
 
-              // ── Design Name ───────────────────────────────────────────────
-              if (batch.designName != null) ...[
-                const SizedBox(height: 6),
-                Text(
-                  batch.designName!,
-                  style: AppTextStyles.titleLarge.copyWith(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 20,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          onTap: () => context.push(
+            '/dashboard/batch/${batch.masterBatchId}',
+            extra: batch,
+          ),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.border),
+            ),
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Stage color stripe
+                Container(
+                  width: 4,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: _stageColor(batch.currentStage),
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-              ],
+                const SizedBox(width: 12),
 
-              const SizedBox(height: 14),
+                // Batch ID + design name
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        batch.batchLabel,
+                        style: AppTextStyles.cardTitle.copyWith(
+                          color: AppColors.primary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (batch.designName != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          '${batch.designNumber ?? ''} ${batch.designName!}'.trim(),
+                          style: AppTextStyles.metadata,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                      if (batch.totalScrap > 0 || batch.skippedStages.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            if (batch.totalScrap > 0)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: Colors.red.withOpacity(0.1),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  'Scrap: ${batch.totalScrap.toStringAsFixed(1)}g', 
+                                  style: const TextStyle(fontSize: 10, color: Colors.red, fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ...batch.skippedStages.map((s) => Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: Colors.orange.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                'Skipped: ${_stageName(s)}', 
+                                style: const TextStyle(fontSize: 10, color: Colors.orange, fontWeight: FontWeight.bold),
+                              ),
+                            )),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      // Progress indicator
+                      _ProgressBar(
+                        currentStage: stage,
+                        batch: batch,
+                      ),
+                    ],
+                  ),
+                ),
 
-              // ── Progress Bar ──────────────────────────────────────────────
-              _ProgressBar(currentStage: stage, batch: batch),
+                const SizedBox(width: 12),
 
-              const SizedBox(height: 14),
-
-              // ── Footer Row ────────────────────────────────────────────────
-              Row(
-                children: [
-                  const Icon(Icons.person_outline, size: 15, color: AppColors.textSecondary),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      batch.currentWorkerName ?? '—',
-                      style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
-                      overflow: TextOverflow.ellipsis,
+                // Right column: stage badge + weight + time
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    _StageBadge(label: stageName, color: stageColor),
+                    const SizedBox(height: 6),
+                    Text(
+                      weightStr,
+                      style: AppTextStyles.bodyMediumMedium.copyWith(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    batch.currentWeight != null
-                        ? '${batch.currentWeight!.toStringAsFixed(2)}g'
-                        : '—',
-                    style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(width: 4),
-                  const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.textSecondary),
-                ],
-              ),
-            ],
+                    const SizedBox(height: 2),
+                    Text(
+                      lastUpdated,
+                      style: AppTextStyles.metadata,
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -297,24 +367,49 @@ class _BatchCard extends StatelessWidget {
       case TrackingStage.polish: return AppColors.stagePolish;
       case TrackingStage.gold: return AppColors.stageGold;
       case TrackingStage.mena: return AppColors.stageMena;
-      case TrackingStage.packaging: return const Color(0xFF0891B2);
+      case TrackingStage.packaging: return AppColors.stagePackaging;
       case TrackingStage.inventory: return AppColors.success;
     }
   }
 
   String _stageName(TrackingStage stage) {
     switch (stage) {
-      case TrackingStage.raw: return 'Raw Stage';
-      case TrackingStage.polish: return 'Polish Stage';
-      case TrackingStage.gold: return 'Gold Stage';
-      case TrackingStage.mena: return 'Mena Stage';
+      case TrackingStage.raw: return 'Raw';
+      case TrackingStage.polish: return 'Polish';
+      case TrackingStage.gold: return 'Gold';
+      case TrackingStage.mena: return 'Mena';
       case TrackingStage.packaging: return 'Packaging';
-      case TrackingStage.inventory: return '✓ Completed';
+      case TrackingStage.inventory: return '✓ Done';
     }
   }
 }
 
-// ── Progress Bar Widget ───────────────────────────────────────────────────────
+// ── Stage Badge ───────────────────────────────────────────────────────────────
+
+class _StageBadge extends StatelessWidget {
+  final String label;
+  final Color color;
+
+  const _StageBadge({required this.label, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: Text(
+        label,
+        style: AppTextStyles.badge.copyWith(color: color),
+      ),
+    );
+  }
+}
+
+// ── Progress Bar ──────────────────────────────────────────────────────────────
 
 class _ProgressBar extends StatelessWidget {
   final TrackingStage currentStage;
@@ -324,84 +419,101 @@ class _ProgressBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final stages = [
+      TrackingStage.raw,
+      TrackingStage.polish,
+      TrackingStage.gold,
+      TrackingStage.mena,
+      TrackingStage.packaging,
+    ];
+
+    final skipped = batch.skippedStages;
+
     return Row(
-      children: [
-        _dot('Raw', TrackingStage.raw, currentStage),
-        _line(currentStage.index > TrackingStage.raw.index),
-        _dot('Polish', TrackingStage.polish, currentStage,
-            splitCount: batch.polishEntries.length),
-        _line(currentStage.index > TrackingStage.polish.index),
-        _dot('Gold', TrackingStage.gold, currentStage,
-            splitCount: batch.goldEntries.length),
-        _line(currentStage.index > TrackingStage.gold.index),
-        _dot('Mena', TrackingStage.mena, currentStage,
-            splitCount: batch.menaEntries.length),
-        _line(currentStage.index > TrackingStage.mena.index),
-        _dot('Pkg', TrackingStage.packaging, currentStage),
-      ],
-    );
-  }
+      children: stages.asMap().entries.expand((entry) {
+        final i = entry.key;
+        final stage = entry.value;
+        final isSkipped = skipped.contains(stage);
 
-  Widget _dot(String label, TrackingStage dotStage, TrackingStage currentStage,
-      {int splitCount = 0}) {
-    Color dotColor;
+        Color dotColor;
+        Widget dotWidget;
 
-    if (currentStage == TrackingStage.inventory ||
-        currentStage.index > dotStage.index) {
-      dotColor = AppColors.success; // completed
-    } else if (currentStage.index == dotStage.index) {
-      dotColor = AppColors.warning; // ongoing
-    } else {
-      dotColor = AppColors.border; // pending
-    }
-
-    return Column(
-      children: [
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Container(
-              width: 12,
-              height: 12,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: dotColor),
+        if (isSkipped) {
+          // Skipped stage: grey with an X symbol
+          dotWidget = Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.border,
+              border: Border.all(color: AppColors.textHint, width: 1),
             ),
-            // Split indicator badge
-            if (splitCount > 1)
-              Positioned(
-                top: -4,
-                right: -6,
-                child: Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: const BoxDecoration(
-                    color: AppColors.primary,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    '$splitCount',
-                    style: const TextStyle(fontSize: 7, color: Colors.white, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 9,
-            color: dotColor == AppColors.border ? AppColors.textSecondary : AppColors.textPrimary,
-            fontWeight: dotColor == AppColors.border ? FontWeight.normal : FontWeight.bold,
+            child: const Center(
+              child: Text('×',
+                  style: TextStyle(fontSize: 7, color: AppColors.textHint, height: 1)),
+            ),
+          );
+          dotColor = AppColors.border;
+        } else if (currentStage == TrackingStage.inventory ||
+            currentStage.index > stage.index) {
+          dotColor = AppColors.success;
+          dotWidget = Container(
+            width: 8,
+            height: 8,
+            decoration:
+                BoxDecoration(shape: BoxShape.circle, color: dotColor),
+          );
+        } else if (currentStage.index == stage.index) {
+          dotColor = AppColors.warning;
+          dotWidget = Container(
+            width: 8,
+            height: 8,
+            decoration:
+                BoxDecoration(shape: BoxShape.circle, color: dotColor),
+          );
+        } else {
+          dotColor = AppColors.border;
+          dotWidget = Container(
+            width: 8,
+            height: 8,
+            decoration:
+                BoxDecoration(shape: BoxShape.circle, color: dotColor),
+          );
+        }
+
+        if (i == stages.length - 1) return [dotWidget];
+
+        final nextStage = stages[i + 1];
+        final nextSkipped = skipped.contains(nextStage);
+        // Line is green if this stage is done AND next is not skipped OR if next is skipped but we've passed it
+        final lineActive = !isSkipped &&
+            (currentStage.index > stage.index ||
+                currentStage == TrackingStage.inventory);
+        final lineColor = lineActive
+            ? (nextSkipped ? AppColors.textHint : AppColors.success)
+            : AppColors.border;
+
+        return [
+          dotWidget,
+          Expanded(
+            child: Container(
+              height: nextSkipped ? 1 : 2,
+              decoration: nextSkipped
+                  ? BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: AppColors.textHint,
+                          width: 1,
+                          style: BorderStyle.solid,
+                        ),
+                      ),
+                    )
+                  : BoxDecoration(color: lineColor),
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+            ),
           ),
-        ),
-      ],
+        ];
+      }).toList(),
     );
   }
-
-  Widget _line(bool active) => Expanded(
-        child: Container(
-          height: 2,
-          color: active ? AppColors.success : AppColors.border,
-          margin: const EdgeInsets.only(bottom: 14),
-        ),
-      );
 }

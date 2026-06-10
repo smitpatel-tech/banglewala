@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/supabase_service.dart';
 import '../../../shared/models/worker_model.dart';
+import '../../dashboard/providers/tracking_providers.dart';
 import '../models/mena_models.dart';
 import '../repositories/mena_repository.dart';
 import '../utils/mena_calculations.dart';
@@ -113,6 +114,8 @@ class MenaGiveWorkNotifier extends Notifier<MenaActionState> {
     ref.invalidate(menaBatchSummariesProvider);
     ref.invalidate(menaActiveAssignmentsProvider);
     ref.invalidate(activeAssignmentsForWorkerProvider);
+    ref.invalidate(activeBatchesProvider);
+    ref.invalidate(completedBatchesProvider);
   }
 }
 
@@ -140,6 +143,7 @@ class MenaReceiveWorkNotifier extends Notifier<MenaActionState> {
     required DateTime receiveDate,
     required String? notes,
     required String userId,
+    required String? targetStage,
   }) async {
     state = const MenaActionState(isLoading: true);
     try {
@@ -158,6 +162,7 @@ class MenaReceiveWorkNotifier extends Notifier<MenaActionState> {
             hisabMonth: hisabMonth,
             notes: notes,
             userId: userId,
+            targetStage: targetStage,
           );
       _invalidateAll(workerId, hisabMonth);
       state = const MenaActionState();
@@ -174,6 +179,8 @@ class MenaReceiveWorkNotifier extends Notifier<MenaActionState> {
     ref.invalidate(menaCompletedAssignmentsProvider);
     ref.invalidate(activeAssignmentsForWorkerProvider(workerId));
     ref.invalidate(menaHisabSummariesProvider(hisabMonth));
+    ref.invalidate(activeBatchesProvider);
+    ref.invalidate(completedBatchesProvider);
   }
 }
 

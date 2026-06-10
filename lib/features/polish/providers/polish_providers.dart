@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/supabase_service.dart';
 import '../../../shared/models/worker_model.dart';
+import '../../dashboard/providers/tracking_providers.dart';
 import '../models/polish_models.dart';
 import '../repositories/polish_repository.dart';
 import '../utils/polish_calculations.dart';
@@ -113,6 +114,8 @@ class PolishGiveWorkNotifier extends Notifier<PolishActionState> {
     ref.invalidate(polishBatchSummariesProvider);
     ref.invalidate(polishActiveAssignmentsProvider);
     ref.invalidate(activeAssignmentsForWorkerProvider);
+    ref.invalidate(activeBatchesProvider);
+    ref.invalidate(completedBatchesProvider);
   }
 }
 
@@ -174,6 +177,8 @@ class PolishReceiveWorkNotifier extends Notifier<PolishActionState> {
     ref.invalidate(polishCompletedAssignmentsProvider);
     ref.invalidate(activeAssignmentsForWorkerProvider(workerId));
     ref.invalidate(polishHisabSummariesProvider(hisabMonth));
+    ref.invalidate(activeBatchesProvider);
+    ref.invalidate(completedBatchesProvider);
   }
 }
 

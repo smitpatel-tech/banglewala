@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/constants/supabase_constants.dart';
 import '../../../core/services/supabase_service.dart';
+import '../../../shared/models/business_info.dart';
 
 // ── Model ─────────────────────────────────────────────────────────────────────
 
@@ -219,3 +220,25 @@ final businessSettingsProvider = NotifierProvider<
     BusinessSettingsNotifier, AsyncValue<BusinessSettings>>(
   BusinessSettingsNotifier.new,
 );
+
+// ── Convenience: BusinessInfo derived from BusinessSettings ───────────────────
+
+/// Converts the current [BusinessSettings] into a [BusinessInfo] used
+/// by PDF generators and karigar hisab statements.
+final businessInfoProvider = Provider<BusinessInfo>((ref) {
+  final settings = ref.watch(businessSettingsProvider).value;
+  if (settings == null) return const BusinessInfo(name: 'My Business');
+  return BusinessInfo(
+    businessName:  settings.businessName.isEmpty ? 'My Business' : settings.businessName,
+    gstin:         settings.gstin,
+    phone:         settings.phone,
+    logoUrl:       settings.logoUrl,
+    address:       settings.address,
+    city:          settings.city,
+    state:         settings.state,
+    pincode:       settings.pincode,
+    bankName:      settings.bankName,
+    accountNumber: settings.accountNumber,
+    ifscCode:      settings.ifscCode,
+  );
+});

@@ -288,7 +288,7 @@ class _BatchDetailSheet extends StatelessWidget {
             _tableRow('Size', 'Total', 'Assigned', 'Remaining',
                 isHeader: true),
             const Divider(height: 1),
-            ...batch.sourceSizeWeights.keys.map((size) {
+            ...batch.allSizeKeys.map((size) {
               final src  = batch.sourceSizeWeights[size] ?? 0;
               final asgn = batch.assignedSizeWeights[size] ?? 0;
               final rem  = batch.remainingSizeWeights[size] ?? 0;

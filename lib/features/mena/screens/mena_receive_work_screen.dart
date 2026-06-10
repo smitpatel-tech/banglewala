@@ -31,6 +31,8 @@ class _MenaReceiveWorkScreenState
   MenaTransactionModel?  _selectedAssignment;
   DesignModel?             _designModel;
   DateTime                 _receiveDate = DateTime.now();
+  /// After Mena, always goes to Packaging.
+  final String _nextStage = 'packaging';
 
   // ── Controllers ────────────────────────────────────────────────────────────
   final _receivedWtCtrl     = TextEditingController();
@@ -209,6 +211,7 @@ class _MenaReceiveWorkScreenState
           receiveDate:         _receiveDate,
           notes:               _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
           userId:              profile?.id ?? '',
+          targetStage:         _nextStage,
         );
 
     if (!mounted) return;

@@ -10,9 +10,9 @@ class GoldRepository {
   GoldRepository(this._client);
   final SupabaseClient _client;
 
-  static const _stTbl  = SupabaseConstants.stageTransactionsTable;
+  static const _stTbl = SupabaseConstants.stageTransactionsTable;
   static const _wrkTbl = SupabaseConstants.workersTable;
-  static const _msTbl  = SupabaseConstants.monthlySettlementsTable;
+  static const _msTbl = SupabaseConstants.monthlySettlementsTable;
 
   static const _txJoin =
       '*, workers(name), designs(name_en, design_number, photo_url)';
@@ -29,7 +29,11 @@ class GoldRepository {
   }
 
   Future<WorkerModel?> fetchWorkerById(String id) async {
-    final data = await _client.from(_wrkTbl).select().eq('id', id).maybeSingle();
+    final data = await _client
+        .from(_wrkTbl)
+        .select()
+        .eq('id', id)
+        .maybeSingle();
     if (data == null) return null;
     return WorkerModel.fromMap(data);
   }
@@ -53,11 +57,11 @@ class GoldRepository {
   /// progress for each, returning a [GoldBatchSummary] per batch.
   /// Weight taken directly from polish receive transaction (4% already deducted).
   Future<List<GoldBatchSummary>> fetchBatchSummaries() async {
-    // 1. All completed polish give-transactions (source batches for gold)
+    // 1. All completed give-transactions targeting gold
     final rawData = await _client
         .from(_stTbl)
-        .select('*, designs(name_en, design_number, photo_url)')
-        .eq('stage', 'polish')
+        .select('*, designs(name_en, design_number, photo_url, size_weights), size_jodi_received')
+        .or('target_stage.eq.gold,and(target_stage.is.null,stage.eq.polish)')
         .eq('transaction_type', 'give')
         .eq('status', 'completed')
         .order('receive_date', ascending: false);
@@ -70,7 +74,9 @@ class GoldRepository {
     // 2. All gold assignments referencing those polish batches
     final assignData = await _client
         .from(_stTbl)
-        .select('source_batch_id, size_weights_given, size_weights_received, weight_received, size_jodi_given, status')
+        .select(
+          'source_batch_id, size_weights_given, size_weights_received, weight_received, rejection_weight_grams, size_jodi_given, status',
+        )
         .eq('stage', 'gold')
         .eq('transaction_type', 'give')
         .inFilter('source_batch_id', batchIds);
@@ -85,11 +91,53 @@ class GoldRepository {
     }
 
     return rawList.map<GoldBatchSummary>((r) {
-      final id         = r['id'] as String;
-      final designs    = r['designs'] as Map<String, dynamic>?;
-      final srcWeights = _parseJsonMap(r['size_weights_received']);
-      // Total weight received from polish stage
-      final totalW     = _toDouble(r['weight_received']) ?? 0;
+      final id = r['id'] as String;
+      final designs = r['designs'] as Map<String, dynamic>?;
+      var srcWeights = _parseJsonMap(r['size_weights_received']);
+      // Net weight entering Gold = what was received from polish minus any rejection (scrap)
+      final weightReceived  = _toDouble(r['weight_received']) ?? 0;
+      final rejectionWeight = _toDouble(r['rejection_weight_grams']) ?? 0;
+      final totalW = (weightReceived - rejectionWeight).clamp(0.0, double.infinity);
+
+      // Fallback if size_weights_received is not populated by the previous stage
+      if (srcWeights.isEmpty) {
+        final polishGivenWeights = _parseJsonMap(r['size_weights_given']);
+        srcWeights = Map.from(polishGivenWeights);
+        
+        final designSizeWeights = _parseJsonMap(designs?['size_weights']);
+        final rejectedJodis = _parseIntMap(r['size_rejection_jodi']);
+        final rejectedBangles = _parseIntMap(r['size_rejection_bangles']);
+        
+        // Subtract rejection weight precisely from the affected sizes
+        for (final size in srcWeights.keys.toList()) {
+          final rJ = (rejectedJodis[size] ?? 0).toDouble();
+          final rB = (rejectedBangles[size] ?? 0).toDouble();
+          final unitWt = designSizeWeights[size] ?? 0.0;
+          
+          if (unitWt > 0 && (rJ > 0 || rB > 0)) {
+            final rejectedWt = (rJ * unitWt) + (rB * (unitWt / 2));
+            srcWeights[size] = (srcWeights[size]! - rejectedWt).clamp(0.0, double.infinity);
+          }
+        }
+
+        // Scale any remaining discrepancy to ensure full values match totalW
+        final srcSum = srcWeights.values.fold(0.0, (a, b) => a + b);
+        if (srcSum > 0 && totalW > 0 && (srcSum - totalW).abs() > 1.0) {
+          final ratio = totalW / srcSum;
+          for (final k in srcWeights.keys) {
+            srcWeights[k] = srcWeights[k]! * ratio;
+          }
+        }
+      } else {
+        // Scale to ensure full values match totalW
+        final srcSum = srcWeights.values.fold(0.0, (a, b) => a + b);
+        if (srcSum > 0 && totalW > 0 && (srcSum - totalW).abs() > 1.0) {
+          final ratio = totalW / srcSum;
+          for (final k in srcWeights.keys) {
+            srcWeights[k] = srcWeights[k]! * ratio;
+          }
+        }
+      }
       // Source Jodis: given minus rejected (jodi and bangles)
       final givenJodis = _parseDoubleMap(r['size_jodi_given']);
       final rejectedJodis = _parseIntMap(r['size_rejection_jodi']);
@@ -105,13 +153,14 @@ class GoldRepository {
       // Aggregate assigned & received per size from gold assignments
       final assigned = <String, double>{};
       final received = <String, double>{};
-      final jodis    = <String, double>{};
+      final jodis = <String, double>{};
       double totReceived = 0;
+      double totRejected = 0;
       for (final a in assignMap[id] ?? []) {
         final gMap = _parseJsonMap(a['size_weights_given']);
         final rMap = _parseJsonMap(a['size_weights_received']);
         final jMap = _parseDoubleMap(a['size_jodi_given']);
-        final st   = a['status'] as String? ?? 'active';
+        final st = a['status'] as String? ?? 'active';
         if (st != 'cancelled') {
           for (final e in gMap.entries) {
             assigned[e.key] = (assigned[e.key] ?? 0) + e.value;
@@ -122,6 +171,7 @@ class GoldRepository {
         }
         if (st == 'completed') {
           totReceived += _toDouble(a['weight_received']) ?? 0;
+          totRejected += _toDouble(a['rejection_weight_grams']) ?? 0;
           for (final e in rMap.entries) {
             received[e.key] = (received[e.key] ?? 0) + e.value;
           }
@@ -129,22 +179,23 @@ class GoldRepository {
       }
 
       return GoldBatchSummary(
-        batchId:              id,
-        batchLabel:           '#BTL-${id.substring(0, 4).toUpperCase()}',
-        designId:             r['design_id'] as String?,
-        designName:           designs?['name_en'] as String?,
-        designNumber:         designs?['design_number'] as String?,
-        designImage:          designs?['photo_url'] as String?,
-        receivedIntoGoldAt:   r['receive_date'] != null
+        batchId: id,
+        batchLabel: '#BTL-${id.substring(0, 4).toUpperCase()}',
+        designId: r['design_id'] as String?,
+        designName: designs?['name_en'] as String?,
+        designNumber: designs?['design_number'] as String?,
+        designImage: designs?['photo_url'] as String?,
+        receivedIntoGoldAt: r['receive_date'] != null
             ? DateTime.parse(r['receive_date'] as String)
             : DateTime.parse(r['transaction_date'] as String),
-        totalWeightGrams:     totalW,
-        sourceSizeWeights:    srcWeights,
-        sourceSizeJodis:      srcJodis,
-        assignedSizeWeights:  assigned,
-        receivedSizeWeights:  received,
-        assignedSizeJodis:    jodis,
-        totalReceivedGrams:   totReceived,
+        totalWeightGrams: totalW,
+        sourceSizeWeights: srcWeights,
+        sourceSizeJodis: srcJodis,
+        assignedSizeWeights: assigned,
+        receivedSizeWeights: received,
+        assignedSizeJodis: jodis,
+        totalReceivedGrams: totReceived,
+        totalRejectedGrams: totRejected,
       );
     }).toList();
   }
@@ -161,14 +212,17 @@ class GoldRepository {
         .eq('stage', 'gold')
         .eq('transaction_type', 'give');
     if (status != null) q = q.eq('status', status);
-    final data = await q.order('transaction_date', ascending: false).limit(limit);
+    final data = await q
+        .order('transaction_date', ascending: false)
+        .limit(limit);
     return (data as List<dynamic>)
         .map((e) => GoldTransactionModel.fromMap(e as Map<String, dynamic>))
         .toList();
   }
 
   Future<List<GoldTransactionModel>> fetchActiveAssignmentsForWorker(
-      String workerId) async {
+    String workerId,
+  ) async {
     final data = await _client
         .from(_stTbl)
         .select(_txJoin)
@@ -206,44 +260,50 @@ class GoldRepository {
     required String hisabMonth,
     required String? notes,
     required String userId,
+    required String? targetStage,
   }) async {
-    final result = await _client.rpc('receive_gold_work', params: {
-      'p_give_tx_id':              giveTxId,
-      'p_received_weight_g':       receivedWeightGrams,
-      'p_rejection_bangles':       rejectionBangles,
-      'p_rejection_weight_g':      rejectionWeightGrams,
-      'p_rate':                    rate,
-      'p_amount_payable':          amountPayable,
-      'p_receive_date':            receiveDate.toIso8601String(),
-      'p_hisab_month':             hisabMonth,
-      'p_notes':                   notes,
-      'p_user_id':                 userId,
-      'p_size_rejection_jodi':     sizeRejectionJodi,
-      'p_size_rejection_bangles':  sizeRejectionBangles,
-    });
+    final result = await _client.rpc(
+      'receive_gold_work',
+      params: {
+        'p_give_tx_id': giveTxId,
+        'p_received_weight_g': receivedWeightGrams,
+        'p_rejection_bangles': rejectionBangles,
+        'p_rejection_weight_g': rejectionWeightGrams,
+        'p_rate': rate,
+        'p_amount_payable': amountPayable,
+        'p_receive_date': receiveDate.toIso8601String(),
+        'p_hisab_month': hisabMonth,
+        'p_notes': notes,
+        'p_user_id': userId,
+        'p_size_rejection_jodi': sizeRejectionJodi,
+        'p_size_rejection_bangles': sizeRejectionBangles,
+        'p_target_stage': targetStage,
+      },
+    );
 
     return result as Map<String, dynamic>;
   }
 
   /// Cancel assignment — delegates to RPC for safety.
   Future<void> cancelAssignment(String giveTxId, String userId) async {
-    await _client.rpc('cancel_gold_assignment', params: {
-      'p_give_tx_id': giveTxId,
-      'p_user_id':    userId,
-    });
+    await _client.rpc(
+      'cancel_gold_assignment',
+      params: {'p_give_tx_id': giveTxId, 'p_user_id': userId},
+    );
   }
 
   // ── Hisab ──────────────────────────────────────────────────────────────────
 
   /// Fetch hisab summaries for ALL gold workers in a given month.
   /// Payment = (received weight in kg) × rate per kg.
-  Future<List<GoldHisabSummary>> fetchHisabSummaries(
-      String hisabMonth) async {
+  Future<List<GoldHisabSummary>> fetchHisabSummaries(String hisabMonth) async {
     // All completed gold transactions for this month
     final txData = await _client
         .from(_stTbl)
-        .select('worker_id, weight_received, amount_payable, '
-                'workers(name, contact, rate)')
+        .select(
+          'worker_id, weight_received, amount_payable, '
+          'workers(name, contact, rate)',
+        )
         .eq('stage', 'gold')
         .eq('transaction_type', 'give')
         .eq('status', 'completed')
@@ -265,36 +325,42 @@ class GoldRepository {
     // Aggregate by worker
     final agg = <String, Map<String, dynamic>>{};
     for (final tx in txData as List) {
-      final wId  = tx['worker_id'] as String;
+      final wId = tx['worker_id'] as String;
       final wMap = tx['workers'] as Map<String, dynamic>?;
-      agg.putIfAbsent(wId, () => {
-        'worker_id':    wId,
-        'worker_name':  wMap?['name'] ?? '',
-        'contact':      wMap?['contact'],
-        'rate':         _toDouble(wMap?['rate']) ?? 0,
-        'total_weight_g': 0.0,
-        'total_earned': 0.0,
-      });
-      agg[wId]!['total_weight_g'] = (agg[wId]!['total_weight_g'] as double) + (_toDouble(tx['weight_received']) ?? 0);
-      agg[wId]!['total_earned']   = (agg[wId]!['total_earned'] as double) + (_toDouble(tx['amount_payable']) ?? 0);
+      agg.putIfAbsent(
+        wId,
+        () => {
+          'worker_id': wId,
+          'worker_name': wMap?['name'] ?? '',
+          'contact': wMap?['contact'],
+          'rate': _toDouble(wMap?['rate']) ?? 0,
+          'total_weight_g': 0.0,
+          'total_earned': 0.0,
+        },
+      );
+      agg[wId]!['total_weight_g'] =
+          (agg[wId]!['total_weight_g'] as double) +
+          (_toDouble(tx['weight_received']) ?? 0);
+      agg[wId]!['total_earned'] =
+          (agg[wId]!['total_earned'] as double) +
+          (_toDouble(tx['amount_payable']) ?? 0);
     }
 
     return agg.values.map((a) {
-      final wId   = a['worker_id'] as String;
+      final wId = a['worker_id'] as String;
       final setmt = settlMap[wId];
       return GoldHisabSummary(
-        workerId:       wId,
-        workerName:     a['worker_name'] as String,
-        contact:        a['contact'] as String?,
-        defaultRate:    a['rate'] as double,
-        totalWeightKg:  (a['total_weight_g'] as double) / 1000.0,
-        totalEarned:    a['total_earned'] as double,
-        totalPaid:      _toDouble(setmt?['balance_paid']) ?? 0,
-        isSettled:      (setmt?['is_settled'] as bool?) ?? false,
-        hisabMonth:     hisabMonth,
+        workerId: wId,
+        workerName: a['worker_name'] as String,
+        contact: a['contact'] as String?,
+        defaultRate: a['rate'] as double,
+        totalWeightKg: (a['total_weight_g'] as double) / 1000.0,
+        totalEarned: a['total_earned'] as double,
+        totalPaid: _toDouble(setmt?['balance_paid']) ?? 0,
+        isSettled: (setmt?['is_settled'] as bool?) ?? false,
+        hisabMonth: hisabMonth,
       );
-    }).toList()
-      ..sort((a, b) => a.workerName.compareTo(b.workerName));
+    }).toList()..sort((a, b) => a.workerName.compareTo(b.workerName));
   }
 
   /// Fetch all completed gold transactions for one worker in one month.
@@ -325,14 +391,17 @@ class GoldRepository {
     required String? reference,
     required String userId,
   }) async {
-    await _client.rpc('settle_gold_month', params: {
-      'p_worker_id':    workerId,
-      'p_hisab_month':  hisabMonth,
-      'p_amount_paid':  amountPaid,
-      'p_payment_mode': paymentMode,
-      'p_reference':    reference,
-      'p_user_id':      userId,
-    });
+    await _client.rpc(
+      'settle_gold_month',
+      params: {
+        'p_worker_id': workerId,
+        'p_hisab_month': hisabMonth,
+        'p_amount_paid': amountPaid,
+        'p_payment_mode': paymentMode,
+        'p_reference': reference,
+        'p_user_id': userId,
+      },
+    );
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────────

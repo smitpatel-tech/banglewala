@@ -3,13 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_colors.dart';
-import '../../core/constants/app_text_styles.dart';
 import '../../features/auth/providers/auth_provider.dart';
 
-/// The persistent bottom-navigation shell that wraps all authenticated screens.
-/// Owner sees: Manufacturing | Inventory | Billing  + Settings icon in AppBar.
-/// Manager sees: Manufacturing | Inventory           + Language toggle only.
-/// Settings routes render WITHOUT the shell chrome (no bottom nav, no top bar).
+/// Persistent bottom-navigation shell that wraps all authenticated screens.
+/// Bottom navbar always visible. No top AppBar — each screen controls its own.
+/// Owner: Dashboard | Factory | Inventory | Billing
+/// Manager: Dashboard | Factory | Inventory
 class AppShell extends ConsumerWidget {
   final Widget child;
   const AppShell({super.key, required this.child});
@@ -27,31 +26,30 @@ class AppShell extends ConsumerWidget {
     '/inventory',
   ];
 
-  // Map each tab route to its label / icon
   static const _tabMeta = {
     '/dashboard': (
       label: 'Dashboard',
-      labelGu: 'ડેશબોર્ડ',
-      icon: Icons.dashboard_outlined,
-      activeIcon: Icons.dashboard,
+      labelGu: 'ડૅશ',
+      icon: Icons.grid_view_outlined,
+      activeIcon: Icons.grid_view_rounded,
     ),
     '/manufacturing': (
       label: 'Factory',
       labelGu: 'ઉત્પાદન',
       icon: Icons.factory_outlined,
-      activeIcon: Icons.factory,
+      activeIcon: Icons.factory_rounded,
     ),
     '/inventory': (
       label: 'Inventory',
-      labelGu: 'ઇન્વેન્ટરી',
+      labelGu: 'ઇન્વેન્ટ.',
       icon: Icons.inventory_2_outlined,
-      activeIcon: Icons.inventory_2,
+      activeIcon: Icons.inventory_2_rounded,
     ),
     '/billing': (
       label: 'Billing',
-      labelGu: 'બિલિંગ',
+      labelGu: 'બિલ',
       icon: Icons.receipt_long_outlined,
-      activeIcon: Icons.receipt_long,
+      activeIcon: Icons.receipt_long_rounded,
     ),
   };
 
@@ -74,9 +72,9 @@ class AppShell extends ConsumerWidget {
 
     final location = GoRouterState.of(context).uri.toString();
 
-    // Settings screens are standalone — no shell chrome at all
-    final isSettingsRoute = location.startsWith('/settings');
-    if (isSettingsRoute) {
+    // Settings screens and create-invoice are standalone — no shell chrome
+    if (location.startsWith('/settings') ||
+        location.startsWith('/billing/invoices/create')) {
       return child;
     }
 
@@ -85,84 +83,10 @@ class AppShell extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: _buildAppBar(context, ref, isOwner, isGu, location),
       body: child,
       bottomNavigationBar: _buildBottomNav(
           context, routes, currentIndex, isOwner, isGu),
     );
-  }
-
-  PreferredSizeWidget _buildAppBar(
-    BuildContext context,
-    WidgetRef ref,
-    bool isOwner,
-    bool isGu,
-    String location,
-  ) {
-    String title = _titleForRoute(location, isGu);
-
-    return AppBar(
-      backgroundColor: AppColors.surface,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      shadowColor: Colors.transparent,
-      centerTitle: false,
-      title: Row(
-        children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [AppColors.primary, AppColors.primaryLight],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Center(
-              child: Text('💎', style: TextStyle(fontSize: 16)),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Text(
-            title,
-            style: AppTextStyles.headlineSmall.copyWith(
-              color: AppColors.textPrimary,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        // Settings — owner only, shown as icon
-        if (isOwner)
-          IconButton(
-            icon: const Icon(Icons.settings_outlined,
-                color: AppColors.textSecondary),
-            tooltip: isGu ? 'સેટિંગ્સ' : 'Settings',
-            onPressed: () => context.go('/settings'),
-          ),
-        const SizedBox(width: 4),
-      ],
-      bottom: PreferredSize(
-        preferredSize: const Size.fromHeight(1),
-        child: Divider(height: 1, color: AppColors.border),
-      ),
-    );
-  }
-
-  String _titleForRoute(String location, bool isGu) {
-    if (location.startsWith('/dashboard')) {
-      return isGu ? 'ડેશબોર્ડ' : 'Dashboard';
-    } else if (location.startsWith('/manufacturing')) {
-      return isGu ? 'ઉત્પાદન' : 'Manufacturing';
-    } else if (location.startsWith('/inventory')) {
-      return isGu ? 'ઇન્વેન્ટરી' : 'Inventory';
-    } else if (location.startsWith('/billing')) {
-      return isGu ? 'બિલિંગ' : 'Billing';
-    }
-    return 'BangleERP';
   }
 
   Widget _buildBottomNav(
@@ -182,20 +106,28 @@ class AppShell extends ConsumerWidget {
         onDestinationSelected: (i) => _onTabTap(context, isOwner, i),
         backgroundColor: AppColors.surface,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: AppColors.primaryContainer,
-        height: 68,
+        indicatorColor: AppColors.primaryLight,
+        height: 64,
+        animationDuration: const Duration(milliseconds: 180),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: routes.map((route) {
           final meta = _tabMeta[route]!;
           return NavigationDestination(
-            icon: Icon(meta.icon, color: AppColors.textSecondary),
-            selectedIcon: Icon(meta.activeIcon, color: AppColors.primary),
+            icon: Icon(
+              meta.icon,
+              color: AppColors.neutralIndicator,
+              size: 22,
+            ),
+            selectedIcon: Icon(
+              meta.activeIcon,
+              color: AppColors.primary,
+              size: 22,
+            ),
             label: isGu ? meta.labelGu : meta.label,
+            tooltip: '',
           );
         }).toList(),
       ),
     );
   }
 }
-
-

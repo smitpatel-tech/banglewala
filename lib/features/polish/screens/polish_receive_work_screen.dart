@@ -31,6 +31,8 @@ class _PolishReceiveWorkScreenState
   PolishTransactionModel?  _selectedAssignment;
   DesignModel?             _designModel;
   DateTime                 _receiveDate = DateTime.now();
+  /// The stage this batch should be sent to after Polish.
+  String _nextStage = 'gold'; // default: Gold
 
   // ── Controllers ────────────────────────────────────────────────────────────
   final _receivedWtCtrl     = TextEditingController();
@@ -297,10 +299,10 @@ class _PolishReceiveWorkScreenState
                 controller: _receivedWtCtrl,
                 label: 'Weight Received (grams)',
                 icon: Icons.scale_outlined,
-                keyboard: const TextInputType.numberWithOptions(decimal: true),
+                keyboard: const TextInputType.numberWithOptions(decimal: true, signed: true),
                 enabled: !isLoading,
                 validator: (v) {
-                  final val = double.tryParse(v ?? '') ?? 0;
+                  final val = double.tryParse(v?.replaceAll(',', '.') ?? '') ?? 0;
                   if (val <= 0) return 'Enter a valid weight';
                   final given = _selectedAssignment?.weightGiven ?? 0;
                   if (val > given * 1.05) return 'Cannot exceed given weight + 5%';
@@ -316,10 +318,10 @@ class _PolishReceiveWorkScreenState
                 controller: _rateCtrl,
                 label: 'Rate per Set (₹)',
                 icon: Icons.currency_rupee_rounded,
-                keyboard: const TextInputType.numberWithOptions(decimal: true),
+                keyboard: const TextInputType.numberWithOptions(decimal: true, signed: true),
                 enabled: !isLoading,
                 validator: (v) =>
-                    (double.tryParse(v ?? '') == null) ? 'Enter a valid rate' : null,
+                    (double.tryParse(v?.replaceAll(',', '.') ?? '') == null) ? 'Enter a valid rate' : null,
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 20),
@@ -364,7 +366,7 @@ class _PolishReceiveWorkScreenState
                 controller: _rejWtOverrideCtrl,
                 label: 'Net Rejection Weight (g)',
                 icon: Icons.monitor_weight_outlined,
-                keyboard: const TextInputType.numberWithOptions(decimal: true),
+                keyboard: const TextInputType.numberWithOptions(decimal: true, signed: true),
                 enabled: !isLoading,
                 helperText: 'Auto-calculated; edit to override',
               ),
@@ -376,7 +378,7 @@ class _PolishReceiveWorkScreenState
               const SizedBox(height: 8),
               TextFormField(
                 controller: _payableSetsCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
                 enabled: !isLoading,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
@@ -406,7 +408,22 @@ class _PolishReceiveWorkScreenState
 
               const SizedBox(height: 14),
 
+              // ── Step 5: Next Stage ────────────────────────────────────────
+              const SizedBox(height: 20),
+              _step('5', 'Next Stage'),
+              const SizedBox(height: 8),
+              _NextStagePicker(
+                availableStages: const [
+                  ('gold',      'Gold Plating',  Icons.workspace_premium_rounded),
+                  ('mena',      'Mena (Enamel)', Icons.format_paint_rounded),
+                  ('packaging', 'Packaging',     Icons.local_shipping_rounded),
+                ],
+                selected: _nextStage,
+                onChanged: (v) => setState(() => _nextStage = v),
+              ),
+
               // Date
+              const SizedBox(height: 14),
               _sectionLabel('Date Received'),
               const SizedBox(height: 8),
               _DatePicker(
@@ -999,5 +1016,101 @@ class _DatePicker extends StatelessWidget {
         ]),
       ),
     );
+  }
+}
+
+// ─── Next Stage Picker ────────────────────────────────────────────────────────
+
+/// A compact row of tappable stage option cards.
+/// [availableStages] is a list of (dbKey, label, icon) records.
+class _NextStagePicker extends StatelessWidget {
+  final List<(String, String, IconData)> availableStages;
+  final String selected;
+  final ValueChanged<String> onChanged;
+
+  const _NextStagePicker({
+    required this.availableStages,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Where should this batch go next?',
+            style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: availableStages.map((s) {
+              final (key, label, icon) = s;
+              final isSelected = selected == key;
+              final color = _colorForStage(key);
+              return Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: GestureDetector(
+                    onTap: () => onChanged(key),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? color.withValues(alpha: 0.12)
+                            : AppColors.background,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isSelected ? color : AppColors.border,
+                          width: isSelected ? 1.5 : 1,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon,
+                              size: 18,
+                              color: isSelected ? color : AppColors.textSecondary),
+                          const SizedBox(height: 4),
+                          Text(
+                            label,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: isSelected ? color : AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color _colorForStage(String key) {
+    switch (key) {
+      case 'gold':      return AppColors.stageGold;
+      case 'mena':      return AppColors.stageMena;
+      case 'packaging': return AppColors.stagePackaging;
+      default:          return AppColors.primary;
+    }
   }
 }
