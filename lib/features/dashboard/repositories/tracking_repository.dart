@@ -10,11 +10,14 @@ class TrackingRepository {
 
   /// Fetch and group view rows into tree-structured [BatchTrackingModel]s.
   Future<List<BatchTrackingModel>> getBatches({bool activeOnly = true}) async {
+    final cutoff = DateTime.now().subtract(const Duration(days: 90));
     var query = _client
         .from('batch_tracking_view')
         .select()
         .neq('raw_status', 'cancelled')
-        .order('raw_given_date', ascending: false);
+        .gte('raw_given_date', cutoff.toIso8601String().substring(0, 10))
+        .order('raw_given_date', ascending: false)
+        .limit(activeOnly ? 100 : 200);
 
     final res = await query;
 

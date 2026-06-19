@@ -1,17 +1,43 @@
-import 'package:flutter_dotenv/flutter_dotenv.dart';
-
 class SupabaseConstants {
   SupabaseConstants._();
 
-  /// Supabase project URL — loaded from the `.env` asset at startup.
-  static String get supabaseUrl =>
-      dotenv.env['SUPABASE_URL'] ??
-      (throw StateError('SUPABASE_URL not found in .env'));
+  // ── Compile-time secrets (injected via --dart-define, never bundled as assets)
 
-  /// Supabase anonymous key — loaded from the `.env` asset at startup.
-  static String get supabaseAnonKey =>
-      dotenv.env['SUPABASE_ANON_KEY'] ??
-      (throw StateError('SUPABASE_ANON_KEY not found in .env'));
+  /// Supabase project URL.
+  /// Injected at build time: --dart-define=SUPABASE_URL=https://xxx.supabase.co
+  static const String supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+
+  /// Supabase anonymous key.
+  /// Injected at build time: --dart-define=SUPABASE_ANON_KEY=eyJ...
+  static const String supabaseAnonKey =
+      String.fromEnvironment('SUPABASE_ANON_KEY');
+
+  /// Call once at app startup (before Supabase.initialize) to catch
+  /// a missing --dart-define early rather than with a cryptic network error.
+  static void assertConfigured() {
+    assert(
+      supabaseUrl.isNotEmpty,
+      'SUPABASE_URL is empty. '
+      'Pass --dart-define=SUPABASE_URL=<url> when building.',
+    );
+    assert(
+      supabaseAnonKey.isNotEmpty,
+      'SUPABASE_ANON_KEY is empty. '
+      'Pass --dart-define=SUPABASE_ANON_KEY=<key> when building.',
+    );
+    if (supabaseUrl.isEmpty) {
+      throw StateError(
+        'SUPABASE_URL is not configured. '
+        'Pass --dart-define=SUPABASE_URL=<url> when building.',
+      );
+    }
+    if (supabaseAnonKey.isEmpty) {
+      throw StateError(
+        'SUPABASE_ANON_KEY is not configured. '
+        'Pass --dart-define=SUPABASE_ANON_KEY=<key> when building.',
+      );
+    }
+  }
 
   // Table names
   static const String profilesTable = 'profiles';

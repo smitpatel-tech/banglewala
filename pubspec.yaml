@@ -52,7 +52,6 @@ dependencies:
   fl_chart: ^0.70.2
   share_plus: ^13.1.0
   path_provider: ^2.1.5
-  flutter_dotenv: ^6.0.1
   image_cropper: ^12.2.1
 
 dev_dependencies:
@@ -78,8 +77,8 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  assets:
-    - .env
+  # No .env file needed — secrets are injected via --dart-define at build time.
+  # See .vscode/launch.json for local development configuration.
 
   # To add additional image assets, add more lines here:
   # assets:
