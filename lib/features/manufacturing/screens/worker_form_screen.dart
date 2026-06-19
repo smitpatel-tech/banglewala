@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -119,7 +120,7 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
       final error = ref.read(workerActionProvider).error;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Error: ${error.toString()}'),
+          content: Text(formatNetworkError(error.toString())),
           backgroundColor: Colors.red,
           behavior: SnackBarBehavior.floating,
         ),

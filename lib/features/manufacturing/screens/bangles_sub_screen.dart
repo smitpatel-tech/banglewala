@@ -6,6 +6,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
+import '../../../core/utils/error_formatter.dart';
 import '../../../shared/models/stage_transaction_model.dart';
 import '../../../shared/widgets/empty_state_widget.dart';
 import '../../../shared/widgets/loading_widget.dart';
@@ -52,7 +53,8 @@ class BanglesSubScreen extends ConsumerWidget {
                       'Give work to a karigar to see active batches.',
                     ),
                     loading: () => const ShimmerLoading(itemCount: 5),
-                    error: (e, _) => Center(child: Text('Error: $e')),
+                    error: (e, _) =>
+                        Center(child: Text(formatNetworkError(e))),
                   ),
                 ),
                 // Completed
@@ -200,7 +202,7 @@ class _BatchCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final dateStr =
         DateFormat('dd MMM yyyy').format(transaction.transactionDate);
-    final batchId = '#BTL-${transaction.id.substring(0, 4).toUpperCase()}';
+    final batchId = transaction.batchLabel;
     final isLoading = ref.watch(metalManagementActionProvider).isLoading;
 
     Color statusColor;
@@ -322,36 +324,53 @@ class _BatchCard extends ConsumerWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  const Icon(Icons.calendar_today_outlined,
-                      size: 13, color: AppColors.textSecondary),
-                  const SizedBox(width: 4),
-                  Text(dateStr, style: AppTextStyles.metadata),
                   if (transaction.isActive) ...[
+                    const SizedBox(width: 8),
+                    const Icon(Icons.calendar_today_outlined,
+                        size: 13, color: AppColors.textSecondary),
+                    const SizedBox(width: 4),
+                    Text(dateStr, style: AppTextStyles.metadata),
                     const SizedBox(width: 12),
-                    GestureDetector(
-                      onTap: isLoading ? null : () => _handleCancel(context, ref),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.cancel_outlined,
-                              color: isLoading
-                                  ? AppColors.textHint
-                                  : AppColors.error,
-                              size: 14),
-                          const SizedBox(width: 3),
-                          Text(
-                            'Cancel',
-                            style: AppTextStyles.metadata.copyWith(
-                              color: isLoading
-                                  ? AppColors.textHint
-                                  : AppColors.error,
-                              fontWeight: FontWeight.w500,
-                            ),
+                    Semantics(
+                      label: 'Cancel batch',
+                      button: true,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: isLoading
+                            ? null
+                            : () => _handleCancel(context, ref),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 6),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.cancel_outlined,
+                                  color: isLoading
+                                      ? AppColors.textHint
+                                      : AppColors.error,
+                                  size: 14),
+                              const SizedBox(width: 3),
+                              Text(
+                                'Cancel',
+                                style: AppTextStyles.metadata.copyWith(
+                                  color: isLoading
+                                      ? AppColors.textHint
+                                      : AppColors.error,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
+                  ] else ...[
+                    const SizedBox(width: 8),
+                    const Icon(Icons.calendar_today_outlined,
+                        size: 13, color: AppColors.textSecondary),
+                    const SizedBox(width: 4),
+                    Text(dateStr, style: AppTextStyles.metadata),
                   ],
                 ],
               ),
@@ -368,8 +387,7 @@ class _BatchCard extends ConsumerWidget {
       builder: (ctx) => AlertDialog(
         title: const Text('Cancel Task?'),
         content: const Text(
-          'This will return the metal to the karigar\'s available balance.',
-        ),
+          'This will cancel the batch. The metal will be returned to your available stock.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),

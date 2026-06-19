@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -91,7 +92,7 @@ class _StageTransactionFormScreenState
   }
 
   List<String> get _activeSizes {
-    final sizes = _selectedDesign?.availableSizes?.toList() ??
+    final sizes = _selectedDesign?.availableSizes.toList() ??
         _selectedTask?.sizeWeightsGiven.keys.toList() ??
         [];
     return sizes
@@ -144,11 +145,14 @@ class _StageTransactionFormScreenState
   }
 
   Future<void> _selectDate(BuildContext context) async {
+    final now = DateTime.now();
     final picked = await showDatePicker(
       context: context,
       initialDate: _selectedDate,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2101),
+      // Allow up to 1 year in the past — prevents accidental 2000-era entries
+      firstDate: DateTime(now.year - 1, now.month, now.day),
+      // Allow up to 30 days in the future for advance scheduling
+      lastDate: now.add(const Duration(days: 30)),
     );
     if (picked != null) setState(() => _selectedDate = picked);
   }
@@ -256,7 +260,7 @@ class _StageTransactionFormScreenState
     } else if (mounted) {
       final error = ref.read(stageTransactionActionProvider).error;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Error: ${error.toString()}')));
+          .showSnackBar(SnackBar(content: Text(formatNetworkError(error.toString()))));
     }
   }
 
@@ -285,7 +289,7 @@ class _StageTransactionFormScreenState
 
     final givenWeight = _selectedTask!.weightGiven ?? 0;
     final loss = givenWeight - totalReceived;
-    final batchId = '#BTL-${_selectedTask!.id.substring(0, 4).toUpperCase()}';
+    final batchId = _selectedTask!.batchLabel;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -344,7 +348,7 @@ class _StageTransactionFormScreenState
     } else if (mounted) {
       final error = ref.read(stageTransactionActionProvider).error;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Error: ${error.toString()}')));
+          .showSnackBar(SnackBar(content: Text(formatNetworkError(error.toString()))));
     }
   }
 
@@ -429,81 +433,85 @@ class _StageTransactionFormScreenState
           )
         else
           const SizedBox(height: 8),
-        ...sizes.map((size) {
-          final designs = ref.read(designsProvider).value ?? [];
-          final activeDesign = _selectedDesign ?? 
-              (designs.where((d) => d.id == _selectedTask?.designId).firstOrNull);
-          final unitWeight = activeDesign?.weightForSize(size) ?? 0;
-          final ctrl = _ctrlFor(size);
-          final jodiCtrl = _jodiCtrlFor(size);
-          final enteredGrams = double.tryParse(ctrl.text) ?? 0;
+        // Resolve designs ONCE before the loop (ref.watch must not be called per-item)
+        ...() {
+          final designs = ref.watch(designsProvider).value ?? [];
+          return sizes.map<Widget>((size) {
+            final activeDesign = _selectedDesign ??
+                designs.where((d) => d.id == _selectedTask?.designId).firstOrNull;
+            final unitWeight = activeDesign?.weightForSize(size) ?? 0;
+            final ctrl = _ctrlFor(size);
+            final jodiCtrl = _jodiCtrlFor(size);
 
-          // Auto-calculate Jodi when weight changes.
-          // Only fills if Jodi field hasn't been manually edited.
-          void onWeightChanged(String val) {
-            if (unitWeight > 0 && !(_jodiModified[size] ?? false)) {
-              final grams = double.tryParse(val) ?? 0;
-              final approx = grams > 0 ? (grams / unitWeight) : 0.0;
-              jodiCtrl.text = approx > 0 ? approx.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '') : '';
+            // Auto-calculate Jodi when weight changes.
+            // Only fills if Jodi field hasn't been manually edited.
+            void onWeightChanged(String val) {
+              if (unitWeight > 0 && !(_jodiModified[size] ?? false)) {
+                final grams = double.tryParse(val) ?? 0;
+                final approx = grams > 0 ? (grams / unitWeight) : 0.0;
+                jodiCtrl.text = approx > 0 ? approx.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '') : '';
+              }
+              _updateTotalJodi();
+              setState(() {});
             }
-            _updateTotalJodi();
-            setState(() {});
-          }
 
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    SizedBox(
-                      width: 44,
-                      child: Text(size,
-                          style: AppTextStyles.bodyMedium
-                              .copyWith(fontWeight: FontWeight.bold)),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextFormField(
-                        controller: ctrl,
-                        decoration: InputDecoration(
-                          labelText: '$size weight (g)',
-                          border: const OutlineInputBorder(),
-                          isDense: true,
-                          suffixText: 'g',
-                        ),
-                        keyboardType:
-                            const TextInputType.numberWithOptions(decimal: true, signed: true),
-                        onChanged: (val) {
-                          onWeightChanged(val.replaceAll(',', '.'));
-                        },
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 44,
+                        child: Text(size,
+                            style: AppTextStyles.bodyMedium
+                                .copyWith(fontWeight: FontWeight.bold)),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 110,
-                      child: TextFormField(
-                        controller: jodiCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Jodi',
-                          border: OutlineInputBorder(),
-                          isDense: true,
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextFormField(
+                          controller: ctrl,
+                          decoration: InputDecoration(
+                            labelText: '$size weight (g)',
+                            border: const OutlineInputBorder(),
+                            isDense: true,
+                            suffixText: 'g',
+                          ),
+                          keyboardType:
+                              const TextInputType.numberWithOptions(decimal: true, signed: true),
+                          onChanged: (val) {
+                            onWeightChanged(val.replaceAll(',', '.'));
+                          },
                         ),
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                        onChanged: (_) {
-                          _jodiModified[size] = true;
-                          _updateTotalJodi();
-                          setState(() {});
-                        },
                       ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          );
-        }),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 110,
+                        child: TextFormField(
+                          controller: jodiCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Jodi',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                          onChanged: (_) {
+                            _jodiModified[size] = true;
+                            _updateTotalJodi();
+                            setState(() {});
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }).toList();
+        }(),
+
+
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
@@ -536,10 +544,19 @@ class _StageTransactionFormScreenState
     final isMena = _selectedWorker?.isPaidPerJodi ?? false;
 
     return Scaffold(
+      backgroundColor: Colors.grey[50], // AppColors.background if available, but grey[50] is safe
       appBar: AppBar(
-        title: Text(widget.isGive ? 'Give Work' : 'Receive Work'),
-        backgroundColor: widget.isGive ? Colors.blue : Colors.green,
-        foregroundColor: Colors.white,
+        title: Text(
+          widget.isGive ? 'Give Work' : 'Receive Work',
+          style: const TextStyle(
+            color: Colors.black87,
+            fontWeight: FontWeight.w700,
+            fontSize: 20,
+          ),
+        ),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: Colors.black87),
       ),
       body: workersAsync.when(
         data: (allWorkers) {
@@ -639,14 +656,14 @@ class _StageTransactionFormScreenState
                                 prefixIcon: Icon(Icons.layers_outlined),
                               ),
                               items: tasks.map((task) {
-                                final batchId = '#BTL-${task.id.substring(0, 4).toUpperCase()}';
-                                final date = DateFormat('dd MMM').format(task.transactionDate);
+                                final batchId = task.batchLabel;
+                                final dateStr = DateFormat('dd MMM, yyyy').format(task.transactionDate);
                                 final designInfo = task.designName != null
                                     ? ' (${task.designNumber})'
                                     : '';
                                 return DropdownMenuItem(
                                   value: task,
-                                  child: Text('$batchId$designInfo — ${task.weightGiven ?? 0}g — $date'),
+                                  child: Text('$batchId$designInfo — ${task.weightGiven ?? 0}g — $dateStr'),
                                 );
                               }).toList(),
                               onChanged: isLoading ? null : _onTaskSelected,
@@ -655,7 +672,7 @@ class _StageTransactionFormScreenState
                           );
                         },
                         loading: () => const LinearProgressIndicator(),
-                        error: (e, _) => Text('Error: $e'),
+                        error: (e, _) => Text(formatNetworkError(e)),
                       );
                     }),
                   ],
@@ -745,15 +762,29 @@ class _StageTransactionFormScreenState
                   // ── Date ──────────────────────────────────────────────
                   InkWell(
                     onTap: () => _selectDate(context),
-                    child: IgnorePointer(
-                      child: TextFormField(
-                        controller: TextEditingController(
-                            text: DateFormat('dd MMM yyyy').format(_selectedDate)),
-                        decoration: const InputDecoration(
-                          labelText: 'Date',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.calendar_today),
-                        ),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 15),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.grey),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.calendar_today,
+                              size: 18, color: Colors.grey),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              DateFormat('dd MMM yyyy').format(_selectedDate),
+                            ),
+                          ),
+                          Text(
+                            'Date',
+                            style: TextStyle(
+                                color: Colors.grey[600], fontSize: 12),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -804,7 +835,7 @@ class _StageTransactionFormScreenState
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stack) => Center(child: Text('Error: $error')),
+        error: (error, stack) => Center(child: Text(formatNetworkError(error))),
       ),
     );
   }

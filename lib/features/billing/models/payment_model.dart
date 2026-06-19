@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart';
+
 // ── Enums ────────────────────────────────────────────────────────────────────
 
 enum PaymentMode {
@@ -24,13 +26,13 @@ enum PaymentMode {
     }
   }
 
-  String get icon {
+  IconData get icon {
     switch (this) {
-      case PaymentMode.cash:   return '💵';
-      case PaymentMode.upi:    return '📱';
-      case PaymentMode.bank:   return '🏦';
-      case PaymentMode.cheque: return '📋';
-      case PaymentMode.other:  return '💳';
+      case PaymentMode.cash:   return Icons.payments_outlined;
+      case PaymentMode.upi:    return Icons.qr_code_scanner;
+      case PaymentMode.bank:   return Icons.account_balance;
+      case PaymentMode.cheque: return Icons.receipt_long;
+      case PaymentMode.other:  return Icons.credit_card;
     }
   }
 }

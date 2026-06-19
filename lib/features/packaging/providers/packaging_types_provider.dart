@@ -8,11 +8,7 @@ import '../models/batch_packaging_entry_model.dart';
 import '../repositories/packaging_repository.dart';
 import 'packaging_providers.dart';
 
-// ── Repository Provider ──────────────────────────────────────────────────────
-
-final packagingRepositoryProvider = Provider<PackagingRepository>((ref) {
-  return PackagingRepository(SupabaseService.client);
-});
+// Note: packagingRepositoryProvider is defined in packaging_providers.dart
 
 // ── Read Providers ───────────────────────────────────────────────────────────
 
@@ -167,14 +163,14 @@ class PackBatchActionNotifier extends Notifier<PackBatchActionState> {
         entriesData: entriesData,
       );
 
-      // Calculate manufacturing cost per jodi now that the batch is in inventory
+      // Automatically recalculate the manufacturing cost for this batch
+      // so it shows up correctly in the Inventory tab immediately.
       try {
         await SupabaseService.client.rpc(
           'calculate_batch_cost',
           params: {'p_master_batch_id': masterBatchId},
         );
       } catch (e) {
-        // Non-fatal — cost calculation failure should not block inventory entry
         // ignore: avoid_print
         print('Cost calculation failed for batch $masterBatchId: $e');
       }

@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -82,7 +83,7 @@ class _DashboardBatchesScreenState extends ConsumerState<DashboardBatchesScreen>
               const SizedBox(width: 4),
             ],
             bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(96),
+              preferredSize: const Size.fromHeight(108),
               child: Container(
                 color: AppColors.surface,
                 child: Column(
@@ -153,7 +154,7 @@ class _DashboardBatchesScreenState extends ConsumerState<DashboardBatchesScreen>
               },
               loading: () => const ShimmerLoading(),
               error: (e, _) => Center(
-                child: Text('Error: $e', style: AppTextStyles.metadata),
+                child: Text(formatNetworkError(e), style: AppTextStyles.metadata),
               ),
             ),
 
@@ -177,7 +178,7 @@ class _DashboardBatchesScreenState extends ConsumerState<DashboardBatchesScreen>
               },
               loading: () => const ShimmerLoading(),
               error: (e, _) => Center(
-                child: Text('Error: $e', style: AppTextStyles.metadata),
+                child: Text(formatNetworkError(e), style: AppTextStyles.metadata),
               ),
             ),
           ],

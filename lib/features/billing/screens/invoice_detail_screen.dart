@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -408,7 +409,11 @@ class _TaxSummaryCard extends StatelessWidget {
         children: [
           Text('Tax Summary', style: AppTextStyles.headlineSmall),
           const SizedBox(height: 12),
-          _row('Subtotal (Taxable Value)', '₹${fmt.format(invoice.subtotal)}'),
+          _row('Items Subtotal', '₹${fmt.format(invoice.subtotal + invoice.discount)}'),
+          if (invoice.discount > 0)
+            _row('Discount', '- ₹${fmt.format(invoice.discount)}',
+                color: AppColors.success),
+          _row('Taxable Value', '₹${fmt.format(invoice.subtotal)}'),
           if (!invoice.isInterstate) ...[
             _row('CGST @ 1.5%', '₹${fmt.format(invoice.cgstAmount)}'),
             _row('SGST @ 1.5%', '₹${fmt.format(invoice.sgstAmount)}'),
@@ -610,9 +615,10 @@ class _PaymentsListCard extends ConsumerWidget {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Center(
-              child: Text(
+              child: Icon(
                 payment.paymentMode.icon,
-                style: const TextStyle(fontSize: 16),
+                size: 18,
+                color: Colors.white,
               ),
             ),
           ),
@@ -732,7 +738,7 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error: $e'),
+            content: Text(formatNetworkError(e)),
             backgroundColor: AppColors.error,
           ),
         );
@@ -819,7 +825,12 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
               children: PaymentMode.values.map((m) {
                 final selected = m == _mode;
                 return ChoiceChip(
-                  label: Text('${m.icon} ${m.label}'),
+                  avatar: Icon(
+                    m.icon,
+                    size: 16,
+                    color: selected ? AppColors.primary : AppColors.textSecondary,
+                  ),
+                  label: Text(m.label),
                   selected: selected,
                   onSelected: (_) => setState(() => _mode = m),
                   selectedColor: AppColors.primaryContainer,

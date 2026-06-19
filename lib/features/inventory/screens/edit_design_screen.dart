@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -198,7 +199,7 @@ class _EditDesignScreenState extends ConsumerState<EditDesignScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Error: $e')));
+            .showSnackBar(SnackBar(content: Text(formatNetworkError(e))));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);

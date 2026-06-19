@@ -107,3 +107,37 @@ BEGIN
 
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================
+-- RPC: cancel_packaging
+-- Cancels an active packaging transaction and deletes its entries.
+-- ============================================================
+
+CREATE OR REPLACE FUNCTION cancel_packaging(
+    p_pack_tx_id UUID,
+    p_user_id UUID,
+    p_entry_ids UUID[]
+) RETURNS void AS $$
+DECLARE
+    v_role TEXT;
+BEGIN
+    SELECT role INTO v_role FROM profiles WHERE id = p_user_id;
+    IF v_role != 'owner' THEN
+        RAISE EXCEPTION 'Only the owner can cancel packaging assignments';
+    END IF;
+
+    UPDATE stage_transactions
+    SET status = 'cancelled', updated_at = NOW()
+    WHERE id = p_pack_tx_id
+      AND stage = 'packaging'
+      AND transaction_type = 'give'
+      AND status = 'active';
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Packaging assignment not found or cannot be cancelled';
+    END IF;
+
+    DELETE FROM batch_packaging_entries
+    WHERE id = ANY(p_entry_ids);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;

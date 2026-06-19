@@ -107,49 +107,39 @@ class InvoicesRepository {
     return InvoiceModel.fromJson(data);
   }
 
-  /// Creates an invoice together with its line items.
+  /// Creates an invoice with all its line items atomically.
   ///
-  /// Steps:
-  ///   1. Call RPC `generate_invoice_number()` to get the next number.
-  ///   2. Insert the invoice record.
-  ///   3. Batch-insert all items with the new invoice_id.
+  /// Uses the `create_invoice_atomic` PostgreSQL function which wraps
+  /// invoice-number generation, invoice insert, and item insert in a single
+  /// transaction. If any step fails, nothing is committed — no orphaned invoice
+  /// numbers, no invoices without items.
   Future<InvoiceModel> createInvoice(
     Map<String, dynamic> invoiceData,
     List<Map<String, dynamic>> items,
   ) async {
-    // 1. Generate invoice number via RPC
-    final invoiceNumber =
-        await SupabaseService.client.rpc('generate_invoice_number') as String;
+    final client = SupabaseService.client;
 
-    // 2. Insert invoice
-    final invoicePayload = <String, dynamic>{
-      ...invoiceData,
-      'invoice_number': invoiceNumber,
-    };
+    // Prepare items — strip local-only 'id' fields before sending to DB
+    final itemsPayload = items.map((item) {
+      final p = Map<String, dynamic>.from(item)..remove('id');
+      return p;
+    }).toList();
 
-    final invoiceResponse = await SupabaseService.client
-        .from(SupabaseConstants.invoicesTable)
-        .insert(invoicePayload)
-        .select()
-        .single();
+    // Single atomic RPC — generates number, inserts invoice and all items
+    // in one PostgreSQL transaction. Returns the created invoice row as JSON.
+    final result = await client.rpc(
+      'create_invoice_atomic',
+      params: {
+        'p_invoice_data': invoiceData,
+        'p_items': itemsPayload,
+      },
+    );
 
-    final invoiceId = invoiceResponse['id'] as String;
-
-    // 3. Batch-insert items
-    if (items.isNotEmpty) {
-      final itemPayloads = items.map((item) {
-        final payload = Map<String, dynamic>.from(item)
-          ..remove('id')
-          ..['invoice_id'] = invoiceId;
-        return payload;
-      }).toList();
-
-      await SupabaseService.client
-          .from(SupabaseConstants.invoiceItemsTable)
-          .insert(itemPayloads);
+    if (result == null) {
+      throw Exception('create_invoice_atomic returned null.');
     }
 
-    return InvoiceModel.fromJson(invoiceResponse);
+    return InvoiceModel.fromJson(result as Map<String, dynamic>);
   }
 
   /// Updates an invoice and replaces all its line items.
@@ -239,9 +229,13 @@ class InvoicesRepository {
           query = query.gte('date', firstDay);
           break;
         case '1_30':
+          query = query.gte('days_outstanding', 1).lte('days_outstanding', 30);
+          break;
         case '31_60':
+          query = query.gte('days_outstanding', 31).lte('days_outstanding', 60);
+          break;
         case '60_plus':
-          query = query.eq('age_bucket', ageFilter);
+          query = query.gt('days_outstanding', 60);
           break;
       }
     }
@@ -396,12 +390,13 @@ final billingDashboardStatsProvider =
 });
 
 final outstandingInvoicesProvider = FutureProvider.family<
-    List<Map<String, dynamic>>, Map<String, String?>>(
+    List<Map<String, dynamic>>,
+    ({String? customerId, String? ageFilter, String? sort})>(
   (ref, params) async {
     return ref.read(invoicesRepositoryProvider).fetchOutstanding(
-          customerId: params['customerId'],
-          ageFilter: params['ageFilter'],
-          sort: params['sort'] ?? 'date_asc',
+          customerId: params.customerId,
+          ageFilter: params.ageFilter,
+          sort: params.sort ?? 'date_asc',
         );
   },
 );

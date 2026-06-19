@@ -97,6 +97,15 @@ class ManufacturingHomeScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: AppColors.background,
+      floatingActionButton: isOwner
+          ? FloatingActionButton.extended(
+              onPressed: () => context.push('/manufacturing/metal-purchase'),
+              icon: const Icon(Icons.inventory_rounded, size: 20),
+              label: const Text('Metal Purchase Ledger'),
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            )
+          : null,
       body: SafeArea(
         child: CustomScrollView(
           slivers: [
@@ -194,20 +203,8 @@ class ManufacturingHomeScreen extends ConsumerWidget {
               ),
             ),
 
-            if (isOwner)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: OutlinedButton.icon(
-                    onPressed: () =>
-                        context.push('/manufacturing/metal-purchase'),
-                    icon: const Icon(Icons.inventory_rounded, size: 18),
-                    label: const Text('Metal Purchase Ledger'),
-                  ),
-                ),
-              ),
-
-            const SliverToBoxAdapter(child: SizedBox(height: 32)),
+            // Bottom padding for the FAB
+            const SliverToBoxAdapter(child: SizedBox(height: 80)),
           ],
         ),
       ),

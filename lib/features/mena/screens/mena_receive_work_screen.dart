@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +14,7 @@ import '../../../features/inventory/repositories/designs_repository.dart';
 import '../models/mena_models.dart';
 import '../providers/mena_providers.dart';
 import '../utils/mena_calculations.dart';
+import '../../polish/screens/widgets/receive_date_picker.dart';
 
 class MenaReceiveWorkScreen extends ConsumerStatefulWidget {
   const MenaReceiveWorkScreen({super.key});
@@ -221,7 +223,7 @@ class _MenaReceiveWorkScreenState
       context.pop();
     } else {
       final err = ref.read(menaReceiveWorkProvider).error;
-      _snack('Error: $err', isError: true);
+      _snack(formatNetworkError(err), isError: true);
     }
   }
 
@@ -263,7 +265,7 @@ class _MenaReceiveWorkScreenState
             workersAsync.when(
               data: (workers) => _karigarDropdown(workers, isLoading),
               loading: () => const LinearProgressIndicator(),
-              error: (e, _) => Text('Error: $e'),
+              error: (e, _) => Text(formatNetworkError(e)),
             ),
 
             const SizedBox(height: 20),
@@ -278,7 +280,7 @@ class _MenaReceiveWorkScreenState
                 return assignAsync.when(
                   data: (list) => _assignmentDropdown(list, isLoading),
                   loading: () => const LinearProgressIndicator(),
-                  error: (e, _) => Text('Error: $e'),
+                  error: (e, _) => Text(formatNetworkError(e)),
                 );
               }),
             ],
@@ -412,7 +414,7 @@ class _MenaReceiveWorkScreenState
               // Date
               _sectionLabel('Date Received'),
               const SizedBox(height: 8),
-              _DatePicker(
+              ReceiveDatePicker(
                 value: _receiveDate,
                 onChanged: (d) => setState(() => _receiveDate = d),
               ),
@@ -968,39 +970,4 @@ class _MenaReceiveWorkScreenState
   }
 }
 
-// ─── Inline date picker ───────────────────────────────────────────────────────
-class _DatePicker extends StatelessWidget {
-  final DateTime value;
-  final ValueChanged<DateTime> onChanged;
-  const _DatePicker({required this.value, required this.onChanged});
 
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () async {
-        final picked = await showDatePicker(
-          context: context,
-          initialDate: value,
-          firstDate: DateTime(2020),
-          lastDate: DateTime.now().add(const Duration(days: 1)),
-        );
-        if (picked != null) onChanged(picked);
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Row(children: [
-          const Icon(Icons.calendar_today_outlined,
-              size: 18, color: AppColors.textSecondary),
-          const SizedBox(width: 12),
-          Text(DateFormat('dd MMMM yyyy').format(value),
-              style: AppTextStyles.bodyMedium),
-        ]),
-      ),
-    );
-  }
-}

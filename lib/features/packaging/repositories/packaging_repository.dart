@@ -130,6 +130,19 @@ class PackagingRepository {
     });
   }
 
+  /// Cancels an active packaging task and deletes its entries using cancel_packaging RPC
+  Future<void> cancelPackaging({
+    required String packTxId,
+    required String userId,
+    required List<String> entryIds,
+  }) async {
+    await _client.rpc('cancel_packaging', params: {
+      'p_pack_tx_id': packTxId,
+      'p_user_id': userId,
+      'p_entry_ids': entryIds,
+    });
+  }
+
   /// Get total packaged + rejected jodis for a batch (sum across all entries).
   Future<Map<String, double>> fetchPackagingSummaryForBatch(
     String masterBatchId,
@@ -158,17 +171,16 @@ class PackagingRepository {
     return double.tryParse(val.toString()) ?? 0.0;
   }
 
-  /// Moves a batch to inventory by updating all completed mena stage_transactions
-  /// for this batch's [menaEntryIds] to have target_stage = 'inventory'.
-  /// This makes [BatchTrackingModel.currentStage] return [TrackingStage.inventory],
-  /// removing it from the packaging queue.
+  /// Moves a batch to inventory by calling the move_batch_to_inventory RPC.
+  /// This is called explicitly when the user clicks "Move to Stock" after
+  /// partial packaging is complete.
   Future<void> moveToInventory(List<String> menaEntryIds) async {
     if (menaEntryIds.isEmpty) {
       throw Exception('No mena entries to update');
     }
-    await _client
-        .from('stage_transactions')
-        .update({'target_stage': 'inventory'})
-        .inFilter('id', menaEntryIds);
+    await _client.rpc('move_batch_to_inventory', params: {
+      'p_mena_entry_ids': menaEntryIds,
+    });
   }
 }
+

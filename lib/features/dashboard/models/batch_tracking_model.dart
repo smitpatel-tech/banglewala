@@ -1,3 +1,6 @@
+import 'dart:convert';
+import '../../packaging/models/batch_packaging_entry_model.dart';
+
 // A single stage entry in the batch tree
 class StageEntry {
   final String id;
@@ -71,6 +74,7 @@ enum TrackingStage {
 
 class BatchTrackingModel {
   final String masterBatchId;
+  final String? batchNumber;
   final String? designId;
   final String? designName;
   final String? designImage;
@@ -97,8 +101,11 @@ class BatchTrackingModel {
   // Mena Stage – multiple
   final List<StageEntry> menaEntries;
 
-  // Packaging Stage – multiple
+  // Packaging Stage – multiple (stage_transactions)
   final List<StageEntry> packagingEntries;
+
+  // All actual packaging entries (from batch_packaging_entries table)
+  final List<BatchPackagingEntryModel> allPackagingEntries;
 
   /// Cost per jodi calculated when batch completes (₹). Null until calculated.
   final double? costPerJodi;
@@ -108,6 +115,7 @@ class BatchTrackingModel {
 
   const BatchTrackingModel({
     required this.masterBatchId,
+    this.batchNumber,
     this.designId,
     this.designName,
     this.designImage,
@@ -125,6 +133,7 @@ class BatchTrackingModel {
     this.goldEntries = const [],
     this.menaEntries = const [],
     this.packagingEntries = const [],
+    this.allPackagingEntries = const [],
     this.costPerJodi,
     this.metalRatePerGram,
   });
@@ -148,8 +157,17 @@ class BatchTrackingModel {
   String? get packagingStatus => packagingEntries.isNotEmpty ? packagingEntries.first.status : null;
 
   // ── Derived display label ─────────────────────────────────────────────────
-  /// Short human-readable batch ID e.g. "#BTL-1A2B"
-  String get batchLabel => '#BTL-${masterBatchId.substring(0, 4).toUpperCase()}';
+  /// Short human-readable batch ID e.g. "BLT-001" or fallback to truncated UUID
+  String get batchLabel => batchNumber ?? '#BTL-${masterBatchId.substring(0, 4).toUpperCase()}';
+
+  /// The date the batch was moved to inventory (mena stage receive date).
+  DateTime? get menaReceiveDate {
+    final completed = menaEntries.where((e) => e.receiveDate != null);
+    if (completed.isEmpty) return null;
+    return completed
+        .map((e) => e.receiveDate!)
+        .reduce((a, b) => a.isAfter(b) ? a : b);
+  }
 
   // ── Current stage detection ───────────────────────────────────────────────
   /// Converts a DB stage string like 'gold' to [TrackingStage].
@@ -166,20 +184,31 @@ class BatchTrackingModel {
   }
 
   TrackingStage get currentStage {
-    // Packaging completed -> inventory
-    final completedPackaging = packagingEntries.where((e) => e.isCompleted);
-    if (completedPackaging.isNotEmpty) return TrackingStage.inventory;
-    if (packagingEntries.any((e) => e.isActive)) return TrackingStage.packaging;
+    if (isFullyCompleted) return TrackingStage.inventory;
 
-    // Mena completed → use targetStage if set, else packaging
+    // ── Packaging stage ───────────────────────────────────────────────────────
+    // A batch is in "inventory" only if ALL mena entries have targetStage = 'inventory'.
+    // This is set by the "Move to Stock" action (move_batch_to_inventory RPC).
+    // Completed packaging alone does NOT move the batch — the user must confirm.
+    final hasCompletedPacking = packagingEntries.any((e) => e.isCompleted);
+    final hasActivePacking = packagingEntries.any((e) => e.isActive);
+    final movedToInventory = menaEntries.isNotEmpty &&
+        menaEntries.every((e) => e.targetStage == 'inventory');
+
+    if (movedToInventory) return TrackingStage.inventory;
+    if (hasCompletedPacking || hasActivePacking) return TrackingStage.packaging;
+
+    // ── Mena completed → use targetStage if set, else packaging ──────────────
     final completedMena = menaEntries.where((e) => e.isCompleted);
     if (completedMena.isNotEmpty) {
       final ts = _stageFromString(completedMena.last.targetStage);
+      // 'inventory' is blocked here — only reachable via move_batch_to_inventory
+      if (ts == TrackingStage.inventory) return TrackingStage.packaging;
       return ts ?? TrackingStage.packaging;
     }
     if (menaEntries.any((e) => e.isActive)) return TrackingStage.mena;
 
-    // Gold completed → use targetStage if set, else mena
+    // ── Gold completed → use targetStage if set, else mena ───────────────────
     final completedGold = goldEntries.where((e) => e.isCompleted);
     if (completedGold.isNotEmpty) {
       final ts = _stageFromString(completedGold.last.targetStage);
@@ -187,7 +216,7 @@ class BatchTrackingModel {
     }
     if (goldEntries.any((e) => e.isActive)) return TrackingStage.gold;
 
-    // Polish completed → use targetStage if set, else gold
+    // ── Polish completed → use targetStage if set, else gold ─────────────────
     final completedPolish = polishEntries.where((e) => e.isCompleted);
     if (completedPolish.isNotEmpty) {
       final ts = _stageFromString(completedPolish.last.targetStage);
@@ -195,7 +224,7 @@ class BatchTrackingModel {
     }
     if (polishEntries.any((e) => e.isActive)) return TrackingStage.polish;
 
-    // Raw completed → use targetStage if set, else polish
+    // ── Raw completed → use targetStage if set, else polish ──────────────────
     if (rawStatus == 'completed') {
       final ts = _stageFromString(rawTargetStage);
       return ts ?? TrackingStage.polish;
@@ -253,7 +282,45 @@ class BatchTrackingModel {
     return skipped;
   }
 
-  bool get isFullyCompleted => currentStage == TrackingStage.inventory;
+  /// True when the batch has been fully packed and no jodis remain.
+  bool get isFullyCompleted {
+    if (menaEntries.isEmpty) return false;
+    
+    // Legacy support: if mena target stage is explicitly inventory
+    if (menaEntries.every((e) => e.targetStage == 'inventory')) return true;
+
+    // Modern auto-stock logic: 
+    // If all jodis have been assigned to packaging, AND there are no 
+    // active packaging runs (all are finished).
+    final allPacked = remainingUnpackedJodis <= 0;
+    final hasNoActivePackaging = !packagingEntries.any((e) => e.isActive);
+    final hasCompletedPackaging = packagingEntries.any((e) => e.isCompleted);
+    
+    return allPacked && hasNoActivePackaging && hasCompletedPackaging;
+  }
+
+  /// True when packaging has been completed but the batch has NOT yet been
+  /// moved to inventory (i.e. waiting for user to click "Move to Stock").
+  bool get isPackagingCompleteAwaitingStock =>
+      packagingEntries.any((e) => e.isCompleted) &&
+      !isFullyCompleted;
+
+  /// Returns the number of jodis available in the mena stage.
+  double get totalMenaJodisReceived {
+    if (menaEntries.isEmpty) return 0.0;
+    return menaEntries.last.effectiveSizeJodis.values.fold(0.0, (a, b) => a + b);
+  }
+
+  /// Returns the number of jodis that have ALREADY been allocated to a 
+  /// packaging worker (across both active and completed runs).
+  double get totalJodisPackaged {
+    return allPackagingEntries.fold(0.0, (s, e) => s + e.totalJodisPackaged);
+  }
+
+  /// Returns the number of jodis that are still available for packaging.
+  double get remainingUnpackedJodis {
+    return totalMenaJodisReceived - totalJodisPackaged;
+  }
 
   // ── Total weights ─────────────────────────────────────────────────────────
   double get totalPolishWeightGiven =>
@@ -405,6 +472,7 @@ class BatchTrackingModel {
 
     return BatchTrackingModel(
       masterBatchId: masterBatchId,
+      batchNumber: first['batch_number'] as String?,
       designId: first['design_id'] as String?,
       designName: first['design_name'] as String?,
       designImage: first['design_image'] as String?,
@@ -422,6 +490,7 @@ class BatchTrackingModel {
       goldEntries: goldMap.values.toList(),
       menaEntries: menaMap.values.toList(),
       packagingEntries: packagingMap.values.toList(),
+      allPackagingEntries: _parsePackagingEntries(first['all_packaging_entries']),
       costPerJodi: _toDouble(first['cost_per_jodi']),
       metalRatePerGram: _toDouble(first['raw_metal_rate_per_gram']),
     );
@@ -445,6 +514,48 @@ class BatchTrackingModel {
     if (val is Map) {
       return val.map((k, v) => MapEntry(k.toString(), _toDouble(v) ?? 0.0));
     }
+    if (val is String) {
+      try {
+        final map = jsonDecode(val) as Map;
+        return map.map((k, v) => MapEntry(k.toString(), _toDouble(v) ?? 0.0));
+      } catch (_) {}
+    }
     return {};
+  }
+
+  static List<BatchPackagingEntryModel> _parsePackagingEntries(dynamic val) {
+    if (val == null) return [];
+    try {
+      List<dynamic> list;
+      if (val is String) {
+        list = jsonDecode(val) as List<dynamic>;
+      } else if (val is List) {
+        list = val;
+      } else {
+        return [];
+      }
+
+      return list.map((item) {
+        final map = item as Map<String, dynamic>;
+        return BatchPackagingEntryModel(
+          id: map['id'] as String,
+          masterBatchId: '', // Not needed for remaining calc
+          packagingTypeId: map['packaging_type_id'] as String,
+          packagingTypeName: map['packaging_type_name'] as String?,
+          workerId: map['worker_id'] as String?,
+          workerName: map['worker_name'] as String?,
+          sizeJodiPackaged: _parseWeightMap(map['size_jodi_packaged']),
+          sizeJodiRejected: _parseWeightMap(map['size_jodi_rejected']),
+          totalJodisPackaged: _toDouble(map['total_jodis_packaged']) ?? 0.0,
+          totalJodisRejected: _toDouble(map['total_jodis_rejected']) ?? 0.0,
+          packagingDate: _parseDate(map['packaging_date']) ?? DateTime.now(),
+          createdAt: DateTime.now(),
+        );
+      }).toList();
+    } catch (e) {
+      // ignore: avoid_print
+      print('Error parsing all_packaging_entries: $e');
+      return [];
+    }
   }
 }

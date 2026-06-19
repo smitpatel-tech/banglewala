@@ -6,6 +6,7 @@ import '../../dashboard/providers/tracking_providers.dart';
 import '../models/mena_models.dart';
 import '../repositories/mena_repository.dart';
 import '../utils/mena_calculations.dart';
+import '../../manufacturing/providers/metal_management_provider.dart';
 
 // ── Repository ────────────────────────────────────────────────────────────────
 
@@ -181,6 +182,7 @@ class MenaReceiveWorkNotifier extends Notifier<MenaActionState> {
     ref.invalidate(menaHisabSummariesProvider(hisabMonth));
     ref.invalidate(activeBatchesProvider);
     ref.invalidate(completedBatchesProvider);
+    ref.invalidate(scrapLogsProvider);
   }
 }
 

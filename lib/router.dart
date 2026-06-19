@@ -19,6 +19,8 @@ import 'features/inventory/screens/add_design_screen.dart';
 import 'features/inventory/screens/edit_design_screen.dart';
 import 'features/inventory/screens/stock_list_screen.dart';
 import 'features/inventory/screens/add_stock_screen.dart';
+import 'features/inventory/screens/design_stock_detail_screen.dart';
+import 'features/inventory/providers/stock_providers.dart' show DesignStockSummary;
 import '../features/manufacturing/screens/manufacturing_home_screen.dart';
 import '../features/manufacturing/screens/bangles_sub_screen.dart';
 import '../features/manufacturing/screens/hisab_sub_screen.dart';
@@ -379,6 +381,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'add',
                     builder: (context, state) => const AddStockScreen(),
+                  ),
+                  GoRoute(
+                    path: 'design',
+                    builder: (context, state) {
+                      final summary = state.extra as DesignStockSummary;
+                      return DesignStockDetailScreen(summary: summary);
+                    },
                   ),
                 ],
               ),

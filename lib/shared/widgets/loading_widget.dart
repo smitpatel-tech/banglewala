@@ -99,27 +99,30 @@ class _ShimmerLoadingState extends State<ShimmerLoading>
     return AnimatedBuilder(
       animation: _animation,
       builder: (context, _) {
-        return ListView.separated(
+        return Padding(
           padding: const EdgeInsets.all(16),
-          itemCount: widget.itemCount,
-          separatorBuilder: (context, index) => const SizedBox(height: 12),
-          itemBuilder: (context, index) {
-            return Container(
-              height: 76,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                gradient: LinearGradient(
-                  begin: Alignment(_animation.value - 1, 0),
-                  end: Alignment(_animation.value + 1, 0),
-                  colors: const [
-                    Color(0xFFEEEEEE),
-                    Color(0xFFF8F8F8),
-                    Color(0xFFEEEEEE),
-                  ],
+          child: Column(
+            children: List.generate(widget.itemCount, (index) {
+              return Padding(
+                padding: EdgeInsets.only(bottom: index == widget.itemCount - 1 ? 0 : 12),
+                child: Container(
+                  height: 76,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    gradient: LinearGradient(
+                      begin: Alignment(_animation.value - 1, 0),
+                      end: Alignment(_animation.value + 1, 0),
+                      colors: const [
+                        Color(0xFFEEEEEE),
+                        Color(0xFFF8F8F8),
+                        Color(0xFFEEEEEE),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            );
-          },
+              );
+            }),
+          ),
         );
       },
     );

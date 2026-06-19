@@ -48,7 +48,8 @@ class InvoiceModel {
   final String? customerState;        // joined
   final String? customerAddress;      // joined (full display address)
   final DateTime date;
-  final double subtotal;
+  final double subtotal;       // sum of item taxable amounts
+  final double discount;       // flat discount applied before GST
   final double cgstAmount;
   final double sgstAmount;
   final double igstAmount;
@@ -77,6 +78,7 @@ class InvoiceModel {
     this.customerAddress,
     required this.date,
     required this.subtotal,
+    this.discount = 0,
     required this.cgstAmount,
     required this.sgstAmount,
     required this.igstAmount,
@@ -124,12 +126,13 @@ class InvoiceModel {
       customerAddress: _buildAddress(customer),
       date:            DateTime.parse(json['date'] as String),
       subtotal:        _toDouble(json['subtotal']),
+      discount:        _toDouble(json['discount']),
       cgstAmount:      _toDouble(json['cgst_amount']),
       sgstAmount:      _toDouble(json['sgst_amount']),
       igstAmount:      _toDouble(json['igst_amount']),
       total:           _toDouble(json['total']),
       amountPaid:      _toDouble(json['amount_paid']),
-      balanceDue:      _toDouble(json['balance_due']),
+      balanceDue:      _toDouble(json['total']) - _toDouble(json['amount_paid']),
       paymentStatus:   PaymentStatus.fromString(
                          json['payment_status'] as String? ?? 'pending'),
       isInterstate:    json['is_intrastate'] as bool? ?? // DB col: is_intrastate
@@ -169,6 +172,7 @@ class InvoiceModel {
     'customer_id':    customerId,
     'date':           date.toIso8601String().substring(0, 10),
     'subtotal':       subtotal,
+    'discount':       discount,
     'cgst_amount':    cgstAmount,
     'sgst_amount':    sgstAmount,
     'igst_amount':    igstAmount,
@@ -197,6 +201,7 @@ class InvoiceModel {
       customerAddress: customerAddress,
       date:            date,
       subtotal:        subtotal,
+      discount:        discount,
       cgstAmount:      cgstAmount,
       sgstAmount:      sgstAmount,
       igstAmount:      igstAmount,

@@ -13,10 +13,29 @@ final metalManagementRepositoryProvider = Provider<MetalManagementRepository>((r
   return MetalManagementRepository(supabase: SupabaseService.client);
 });
 
+class MetalPurchaseFilterMonthNotifier extends Notifier<DateTime?> {
+  @override
+  DateTime? build() {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month);
+  }
+
+  void setMonth(DateTime? month) {
+    state = month;
+  }
+}
+
+/// NotifierProvider to hold the currently selected month/year filter for metal purchases.
+/// Defaults to the current month. Set to null for "All Time".
+final metalPurchaseFilterMonthProvider = NotifierProvider<MetalPurchaseFilterMonthNotifier, DateTime?>(
+  MetalPurchaseFilterMonthNotifier.new
+);
+
 /// FutureProvider to fetch metal purchases.
 final metalPurchasesProvider = FutureProvider<List<MetalPurchaseModel>>((ref) async {
   final repository = ref.watch(metalManagementRepositoryProvider);
-  return repository.getMetalPurchases();
+  final filterMonth = ref.watch(metalPurchaseFilterMonthProvider);
+  return repository.getMetalPurchases(filterMonth: filterMonth);
 });
 
 /// FutureProviderFamily to fetch metal issues linked to a specific purchase.
@@ -28,7 +47,8 @@ final purchaseIssuesProvider = FutureProvider.family<List<Map<String, dynamic>>,
 /// FutureProvider to fetch scrap logs.
 final scrapLogsProvider = FutureProvider<List<ScrapLogModel>>((ref) async {
   final repository = ref.watch(metalManagementRepositoryProvider);
-  return repository.fetchScrapLogs();
+  final filterMonth = ref.watch(metalPurchaseFilterMonthProvider);
+  return repository.fetchScrapLogs(filterMonth: filterMonth);
 });
 
 /// FutureProviderFamily to fetch a karigar's metal balance.

@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -189,7 +190,7 @@ class _MetalLedgerScreenState extends ConsumerState<MetalLedgerScreen> {
 
     return ledgerAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Error: $e')),
+      error: (e, _) => Center(child: Text(formatNetworkError(e))),
       data: (ledger) {
         if (ledger.isEmpty) {
           return const Center(

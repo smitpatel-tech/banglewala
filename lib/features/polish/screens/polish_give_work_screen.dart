@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -195,7 +196,7 @@ class _PolishGiveWorkScreenState extends ConsumerState<PolishGiveWorkScreen> {
       context.pop();
     } else {
       final err = ref.read(polishGiveWorkProvider).error;
-      _snack('Error: $err', isError: true);
+      _snack(formatNetworkError(err), isError: true);
     }
   }
 
@@ -244,7 +245,7 @@ class _PolishGiveWorkScreenState extends ConsumerState<PolishGiveWorkScreen> {
               data: (workers) => _karigarDropdown(workers, isLoading),
               loading: () => const LinearProgressIndicator(),
               error: (e, _) =>
-                  Text('Error: $e', style: const TextStyle(color: Colors.red)),
+                  Text(formatNetworkError(e), style: const TextStyle(color: Colors.red)),
             ),
             // Rate field (auto-filled from karigar default, editable)
             if (_selectedWorker != null) ...[
@@ -271,12 +272,12 @@ class _PolishGiveWorkScreenState extends ConsumerState<PolishGiveWorkScreen> {
             batchesAsync.when(
               data: (batches) => _batchDropdown(
                 batches
-                    .where((b) => b.batchStatus != PolishBatchStatus.completed)
+                    .where((b) => b.batchStatus != PolishBatchStatus.completed && b.totalRemainingGrams > 0)
                     .toList(),
                 isLoading,
               ),
               loading: () => const LinearProgressIndicator(),
-              error: (e, _) => Text('Error: $e'),
+              error: (e, _) => Text(formatNetworkError(e)),
             ),
 
             const SizedBox(height: 20),

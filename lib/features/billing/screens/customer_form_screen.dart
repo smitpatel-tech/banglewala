@@ -7,6 +7,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../models/customer_model.dart';
+import '../../../core/utils/error_formatter.dart';
 import '../utils/gstin_validator.dart';
 
 // The customers provider is defined inside the repository file
@@ -325,7 +326,7 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error: $e'),
+            content: Text(formatNetworkError(e)),
             backgroundColor: AppColors.error,
           ),
         );
@@ -364,7 +365,7 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to delete: $e'),
+            content: Text('Failed to delete: ${formatNetworkError(e)}'),
             backgroundColor: AppColors.error,
           ),
         );

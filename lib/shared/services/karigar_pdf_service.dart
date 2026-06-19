@@ -10,12 +10,12 @@ import '../models/business_info.dart';
 import '../models/worker_model.dart';
 
 // ─── PDF colour constants ────────────────────────────────────────────────────
-const _kPrimary   = PdfColor.fromInt(0xFF1565C0);
-const _kHeaderBg  = PdfColor.fromInt(0xFF1565C0);
-const _kRowOdd    = PdfColor.fromInt(0xFFF5F7FF);
+const _kPrimary   = PdfColor.fromInt(0xFF3B82F6);
+const _kHeaderBg  = PdfColor.fromInt(0xFF1E3A5F);
+const _kRowOdd    = PdfColor.fromInt(0xFFF8FAFC);
 const _kRowEven   = PdfColors.white;
-const _kTotalBg   = PdfColor.fromInt(0xFFE3F2FD);
-const _kBorder    = PdfColor.fromInt(0xFFBBD6FF);
+const _kTotalBg   = PdfColor.fromInt(0xFFF8FAFC);
+const _kBorder    = PdfColor.fromInt(0xFFE5E7EB);
 
 // ─── Column definition ────────────────────────────────────────────────────────
 
@@ -126,11 +126,11 @@ class KarigarPdfService {
             children: [
               pw.Text(
                 'Generated on ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}',
-                style: pw.TextStyle(fontSize: 8, color: PdfColors.grey500),
+                style: pw.TextStyle(fontSize: 8, color: PdfColors.black),
               ),
               pw.Text(
                 'Page ${ctx.pageNumber} of ${ctx.pagesCount}',
-                style: pw.TextStyle(fontSize: 8, color: PdfColors.grey500),
+                style: pw.TextStyle(fontSize: 8, color: PdfColors.black),
               ),
             ],
           ),
@@ -143,7 +143,7 @@ class KarigarPdfService {
                 padding: const pw.EdgeInsets.symmetric(vertical: 40),
                 child: pw.Text(
                   emptyMessage ?? 'No completed transactions for this month.',
-                  style: pw.TextStyle(color: PdfColors.grey600, fontSize: 11),
+                  style: pw.TextStyle(color: PdfColors.black, fontSize: 11),
                 ),
               ),
             )
@@ -261,7 +261,7 @@ class KarigarPdfService {
                       style: pw.TextStyle(
                         fontSize: 20,
                         fontWeight: pw.FontWeight.bold,
-                        color: primaryColor,
+                        color: PdfColors.black,
                       ),
                     ),
                     if (businessInfo.address != null &&
@@ -270,7 +270,7 @@ class KarigarPdfService {
                       pw.Text(
                         businessInfo.address!,
                         style: const pw.TextStyle(
-                          fontSize: 10, color: PdfColors.grey800,
+                          fontSize: 10, color: PdfColors.black,
                         ),
                       ),
                     ],
@@ -281,18 +281,7 @@ class KarigarPdfService {
                         pw.Text(
                           'Ph: ${businessInfo.phone}',
                           style: const pw.TextStyle(
-                            fontSize: 9, color: PdfColors.grey700,
-                          ),
-                        ),
-                      if (businessInfo.phone != null &&
-                          businessInfo.gstin != null)
-                        pw.SizedBox(width: 10),
-                      if (businessInfo.gstin != null &&
-                          businessInfo.gstin!.isNotEmpty)
-                        pw.Text(
-                          'GSTIN: ${businessInfo.gstin}',
-                          style: const pw.TextStyle(
-                            fontSize: 9, color: PdfColors.grey700,
+                            fontSize: 9, color: PdfColors.black,
                           ),
                         ),
                     ]),
@@ -308,7 +297,7 @@ class KarigarPdfService {
                     style: pw.TextStyle(
                       fontSize: 22,
                       fontWeight: pw.FontWeight.bold,
-                      color: PdfColors.grey400,
+                      color: PdfColors.black,
                       letterSpacing: 1.5,
                     ),
                   ),
@@ -318,7 +307,7 @@ class KarigarPdfService {
                     style: pw.TextStyle(
                       fontSize: 12,
                       fontWeight: pw.FontWeight.bold,
-                      color: primaryColor,
+                      color: PdfColors.black,
                     ),
                   ),
                   pw.SizedBox(height: 8),
@@ -339,7 +328,7 @@ class KarigarPdfService {
                 children: [
                   pw.Text('KARIGAR',
                       style: const pw.TextStyle(
-                          fontSize: 10, color: PdfColors.grey600)),
+                          fontSize: 10, color: PdfColors.black)),
                   pw.SizedBox(height: 2),
                   pw.Text(
                     karigarName.toUpperCase(),
@@ -353,7 +342,7 @@ class KarigarPdfService {
                 children: [
                   pw.Text('BILLING MONTH',
                       style: const pw.TextStyle(
-                          fontSize: 10, color: PdfColors.grey600)),
+                          fontSize: 10, color: PdfColors.black)),
                   pw.SizedBox(height: 2),
                   pw.Text(
                     monthLabel,
@@ -415,7 +404,7 @@ class KarigarPdfService {
         style: pw.TextStyle(
           fontSize: 9,
           fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-          color: color ?? PdfColors.grey900,
+          color: color ?? PdfColors.black,
         ),
       ),
     );
@@ -430,14 +419,14 @@ class KarigarPdfService {
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         pw.Text(label,
-            style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+            style: const pw.TextStyle(fontSize: 9, color: PdfColors.black)),
         pw.SizedBox(height: 4),
         pw.Text(
           value,
           style: pw.TextStyle(
             fontSize: highlight ? 14 : 12,
             fontWeight: pw.FontWeight.bold,
-            color: highlight ? _kPrimary : PdfColors.black,
+            color: PdfColors.black,
           ),
         ),
       ],
@@ -448,6 +437,9 @@ class KarigarPdfService {
 
   /// Opens the share/print dialog for a PDF.
   static Future<void> printOrShare(Uint8List pdfBytes, String fileName) async {
-    await Printing.sharePdf(bytes: pdfBytes, filename: fileName);
+    await Printing.layoutPdf(
+      onLayout: (_) async => pdfBytes,
+      name: fileName,
+    );
   }
 }

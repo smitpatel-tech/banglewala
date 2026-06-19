@@ -8,10 +8,17 @@ void main() async {
   final client = SupabaseClient(supabaseUrl, supabaseAnonKey);
 
   try {
-    final response = await client.from('inventory_stock').select('*').limit(1);
-    print("inventory_stock columns: ${response}");
+    final response = await client.from('stage_transactions').insert({
+      'id': 'BLT-001',
+      'worker_id': '00000000-0000-0000-0000-000000000000',
+      'transaction_type': 'give',
+      'stage': 'raw_bangles',
+      'status': 'active',
+      'transaction_date': DateTime.now().toIso8601String(),
+    });
+    print('Inserted: $response');
   } catch (e) {
-    print("Error fetching inventory_stock: $e");
+    print('Error: $e');
   }
   exit(0);
 }

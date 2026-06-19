@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -354,7 +355,7 @@ class _AddStockScreenState extends ConsumerState<AddStockScreen> {
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
-                        'Error: ${actionState.error}',
+                        formatNetworkError(actionState.error),
                         style: AppTextStyles.metadata
                             .copyWith(color: AppColors.error),
                       ),

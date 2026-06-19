@@ -182,7 +182,7 @@ class PolishRepository {
 
       return PolishBatchSummary(
         batchId: id,
-        batchLabel: '#BTL-${id.substring(0, 4).toUpperCase()}',
+        batchLabel: r['batch_number'] as String? ?? '#BTL-${id.substring(0, 4).toUpperCase()}',
         designId: r['design_id'] as String?,
         designName: designs?['name_en'] as String?,
         designNumber: designs?['design_number'] as String?,
@@ -416,15 +416,24 @@ class PolishRepository {
 
   /// Fetch all completed polish assignments that have rejection data,
   /// ordered by receive date descending. Used for the Metal Rejections tab.
-  Future<List<PolishTransactionModel>> fetchPolishRejections() async {
-    final data = await _client
+  Future<List<PolishTransactionModel>> fetchPolishRejections({DateTime? filterMonth}) async {
+    var query = _client
         .from(_stTbl)
         .select('$_txJoin, size_rejection_jodi, size_rejection_bangles')
         .eq('stage', 'polish')
         .eq('transaction_type', 'give')
         .eq('status', 'completed')
-        .gt('rejection_weight_grams', 0)
-        .order('receive_date', ascending: false);
+        .gt('rejection_weight_grams', 0);
+
+    if (filterMonth != null) {
+      final start = DateTime(filterMonth.year, filterMonth.month, 1);
+      final end = DateTime(filterMonth.year, filterMonth.month + 1, 1);
+      query = query
+          .gte('receive_date', start.toIso8601String())
+          .lt('receive_date', end.toIso8601String());
+    }
+
+    final data = await query.order('receive_date', ascending: false);
 
     final list = (data as List<dynamic>)
         .map((e) => PolishTransactionModel.fromMap(e as Map<String, dynamic>))

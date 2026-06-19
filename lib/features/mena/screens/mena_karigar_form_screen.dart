@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -120,7 +121,7 @@ class _MenaKarigarFormScreenState
     } else {
       final error = ref.read(menaWorkerActionProvider).error;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Error: $error'),
+        content: Text(formatNetworkError(error)),
         backgroundColor: AppColors.error,
         behavior: SnackBarBehavior.floating,
       ));

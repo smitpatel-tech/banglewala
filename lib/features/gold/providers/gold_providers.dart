@@ -6,6 +6,8 @@ import '../../dashboard/providers/tracking_providers.dart';
 import '../models/gold_models.dart';
 import '../repositories/gold_repository.dart';
 import '../utils/gold_calculations.dart';
+import '../../mena/providers/mena_providers.dart';
+import '../../manufacturing/providers/metal_management_provider.dart';
 
 // ── Repository ────────────────────────────────────────────────────────────────
 
@@ -173,6 +175,8 @@ class GoldReceiveWorkNotifier extends Notifier<GoldActionState> {
     ref.invalidate(goldHisabSummariesProvider(hisabMonth));
     ref.invalidate(activeBatchesProvider);
     ref.invalidate(completedBatchesProvider);
+    ref.invalidate(menaBatchSummariesProvider);
+    ref.invalidate(scrapLogsProvider);
   }
 }
 

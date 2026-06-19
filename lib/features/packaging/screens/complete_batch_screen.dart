@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -77,7 +78,12 @@ class _CompletePackagingScreenState extends ConsumerState<CompletePackagingScree
       });
     }
 
-    final packTxId = widget.batch.packagingEntries.first.id;
+    final packTxId = widget.batch.packagingEntries
+        .firstWhere(
+          (e) => e.isActive,
+          orElse: () => widget.batch.packagingEntries.first,
+        )
+        .id;
 
     final ok = await ref.read(packBatchActionProvider.notifier).completePackaging(
       masterBatchId: widget.batch.masterBatchId,
@@ -99,7 +105,7 @@ class _CompletePackagingScreenState extends ConsumerState<CompletePackagingScree
     } else {
       final err = ref.read(packBatchActionProvider).error;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Error: $err'),
+        content: Text(formatNetworkError(err)),
         backgroundColor: AppColors.error,
       ));
     }
@@ -177,7 +183,7 @@ class _CompletePackagingScreenState extends ConsumerState<CompletePackagingScree
           );
         },
         loading: () => const Center(child: CircularProgressIndicator(color: AppColors.stagePackaging)),
-        error: (err, _) => Center(child: Text('Error: $err')),
+        error: (err, _) => Center(child: Text(formatNetworkError(err))),
       ),
     );
   }

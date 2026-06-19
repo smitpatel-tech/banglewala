@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -155,7 +156,7 @@ class _MenaGiveWorkScreenState extends ConsumerState<MenaGiveWorkScreen> {
       context.pop();
     } else {
       final err = ref.read(menaGiveWorkProvider).error;
-      _snack('Error: $err', isError: true);
+      _snack(formatNetworkError(err), isError: true);
     }
   }
 
@@ -198,7 +199,7 @@ class _MenaGiveWorkScreenState extends ConsumerState<MenaGiveWorkScreen> {
             workersAsync.when(
               data: (workers) => _karigarDropdown(workers, isLoading),
               loading: () => const LinearProgressIndicator(),
-              error: (e, _) => Text('Error: $e', style: const TextStyle(color: Colors.red)),
+              error: (e, _) => Text(formatNetworkError(e), style: const TextStyle(color: Colors.red)),
             ),
             // Rate field (auto-filled from karigar default, editable)
             if (_selectedWorker != null) ...[
@@ -225,10 +226,11 @@ class _MenaGiveWorkScreenState extends ConsumerState<MenaGiveWorkScreen> {
             batchesAsync.when(
               data: (batches) => _batchDropdown(
                   batches.where((b) =>
-                      b.batchStatus != MenaBatchStatus.completed).toList(),
+                      b.batchStatus != MenaBatchStatus.completed &&
+                      b.totalRemainingGrams > 0).toList(),
                   isLoading),
               loading: () => const LinearProgressIndicator(),
-              error: (e, _) => Text('Error: $e'),
+              error: (e, _) => Text(formatNetworkError(e)),
             ),
 
             const SizedBox(height: 20),
@@ -288,10 +290,12 @@ class _MenaGiveWorkScreenState extends ConsumerState<MenaGiveWorkScreen> {
                           validator: (v) {
                             final val = double.tryParse(v?.replaceAll(',', '.') ?? '') ?? 0;
                             if (val < 0) return 'Cannot be negative';
-                            if (remaining > 0 &&
-                                double.parse(val.toStringAsFixed(3)) >
-                                    double.parse(remaining.toStringAsFixed(3))) {
-                              return 'Exceeds remaining (${remaining.toStringAsFixed(2)}g)';
+                            if (remaining > 0) {
+                              final roundedVal = double.parse(val.toStringAsFixed(2));
+                              final roundedRemaining = double.parse(remaining.toStringAsFixed(2));
+                              if (roundedVal > roundedRemaining) {
+                                return 'Exceeds remaining (${remaining.toStringAsFixed(2)}g)';
+                              }
                             }
                             return null;
                           },

@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -151,7 +152,7 @@ class DashboardHomeScreen extends ConsumerWidget {
                   loading: () => const ShimmerLoading(itemCount: 4),
                   error: (e, _) => Padding(
                     padding: const EdgeInsets.all(16),
-                    child: Text('Error: $e', style: AppTextStyles.metadata),
+                    child: Text(formatNetworkError(e), style: AppTextStyles.metadata),
                   ),
                 ),
               ),

@@ -73,7 +73,29 @@ SELECT
     pack.transaction_date        AS pack_given_date,
     pack.receive_date            AS pack_receive_date,
     pack.rejection_weight_grams  AS pack_rejection_weight_grams,
-    pack.size_rejection_jodi     AS pack_size_rejection_jodi
+    pack.size_rejection_jodi     AS pack_size_rejection_jodi,
+
+    -- All packaging entries for this master batch (aggregated as JSON)
+    (
+        SELECT COALESCE(jsonb_agg(
+            jsonb_build_object(
+                'id', bpe.id,
+                'packaging_type_id', bpe.packaging_type_id,
+                'packaging_type_name', pt.name,
+                'worker_id', bpe.worker_id,
+                'worker_name', w_bpe.name,
+                'size_jodi_packaged', bpe.size_jodi_packaged,
+                'size_jodi_rejected', bpe.size_jodi_rejected,
+                'total_jodis_packaged', bpe.total_jodis_packaged,
+                'total_jodis_rejected', bpe.total_jodis_rejected,
+                'packaging_date', bpe.packaging_date
+            )
+        ), '[]'::jsonb)
+        FROM batch_packaging_entries bpe
+        LEFT JOIN packaging_types pt ON bpe.packaging_type_id = pt.id
+        LEFT JOIN workers w_bpe ON bpe.worker_id = w_bpe.id
+        WHERE bpe.master_batch_id = r.id
+    ) AS all_packaging_entries
 
 FROM stage_transactions r
 LEFT JOIN designs  d    ON r.design_id   = d.id

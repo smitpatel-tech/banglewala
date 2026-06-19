@@ -177,7 +177,8 @@ class StageTransactionRepository {
     for (final r in receives as List<dynamic>) {
       final amt = (r['amount_payable'] as num?)?.toDouble() ?? 0;
       totalPayable += amt;
-      if (r['is_paid'] == true) totalPayable += amt;
+      // BUG FIX: was incorrectly adding to totalPayable instead of totalPaid
+      if (r['is_paid'] == true) totalPaid += amt;
     }
 
     // Unpaid amount

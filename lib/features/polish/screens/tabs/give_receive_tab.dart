@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -139,7 +140,7 @@ class _GiveReceiveTabState extends ConsumerState<GiveReceiveTab>
           padding: EdgeInsets.all(16),
           child: ShimmerLoading(itemCount: 4),
         ),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (e, _) => Center(child: Text(formatNetworkError(e))),
       ),
     );
   }
@@ -410,7 +411,7 @@ class _AssignmentCard extends ConsumerWidget {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(ok
               ? 'Assignment cancelled. Weight returned to stock.'
-              : 'Error: ${ref.read(polishCancelProvider).error}'),
+              : formatNetworkError(ref.read(polishCancelProvider).error)),
           backgroundColor: ok ? AppColors.success : AppColors.error,
         ));
       }

@@ -23,6 +23,7 @@ class BusinessInfo {
 
   // ── Bank details (for invoice PDF) ───────────────────────────────────────────
   final String? bankName;
+  final String? bankBranch;
   final String? accountNumber;
   final String? ifscCode;
 
@@ -39,6 +40,7 @@ class BusinessInfo {
     this.state,
     this.pincode,
     this.bankName,
+    this.bankBranch,
     this.accountNumber,
     this.ifscCode,
   }) : businessName = businessName ?? name ?? 'My Business';
@@ -69,6 +71,7 @@ class BusinessInfo {
       state:         json['state'] as String?,
       pincode:       json['pincode'] as String?,
       bankName:      json['bank_name'] as String?,
+      bankBranch:    json['bank_branch'] as String?,
       accountNumber: json['account_number'] as String?,
       ifscCode:      json['ifsc_code'] as String?,
     );

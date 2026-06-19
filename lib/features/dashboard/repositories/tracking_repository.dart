@@ -1,9 +1,12 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../core/services/supabase_service.dart';
 import '../models/batch_tracking_model.dart';
 
 class TrackingRepository {
-  final SupabaseClient _client = SupabaseService.client;
+  final SupabaseClient _client;
+
+  /// Inject [SupabaseClient] rather than relying on the static singleton,
+  /// so this repository can be tested without a live Supabase connection.
+  TrackingRepository({required SupabaseClient client}) : _client = client;
 
   /// Fetch and group view rows into tree-structured [BatchTrackingModel]s.
   Future<List<BatchTrackingModel>> getBatches({bool activeOnly = true}) async {

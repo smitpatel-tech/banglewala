@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
+import '../../packaging/models/batch_packaging_entry_model.dart';
 import '../models/batch_tracking_model.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -137,6 +138,7 @@ class BatchTimelineScreen extends StatelessWidget {
                 stageIcon: Icons.inventory_2_rounded,
                 stageColor: const Color(0xFF0891B2),
                 entries: batch.packagingEntries,
+                packagingData: batch.allPackagingEntries,
               ),
 
             const SizedBox(height: 32),
@@ -169,12 +171,14 @@ class _StageRow extends StatelessWidget {
   final IconData stageIcon;
   final Color stageColor;
   final List<StageEntry> entries;
+  final List<BatchPackagingEntryModel>? packagingData;
 
   const _StageRow({
     required this.stageName,
     required this.stageIcon,
     required this.stageColor,
     required this.entries,
+    this.packagingData,
   });
 
   bool get isSplit => entries.length > 1;
@@ -229,13 +233,20 @@ class _StageRow extends StatelessWidget {
             child: _EntryCard(
               entry: entries.first,
               color: stageColor,
+              stageName: stageName,
+              packagingData: packagingData,
             ),
           )
         else
           // Multiple entries — horizontal split, each with its own line
           Padding(
             padding: const EdgeInsets.only(left: 8),
-            child: _SplitBranchRow(entries: entries, color: stageColor),
+            child: _SplitBranchRow(
+              entries: entries,
+              color: stageColor,
+              stageName: stageName,
+              packagingData: packagingData,
+            ),
           ),
       ],
     );
@@ -249,8 +260,15 @@ class _StageRow extends StatelessWidget {
 class _SplitBranchRow extends StatelessWidget {
   final List<StageEntry> entries;
   final Color color;
+  final String stageName;
+  final List<BatchPackagingEntryModel>? packagingData;
 
-  const _SplitBranchRow({required this.entries, required this.color});
+  const _SplitBranchRow({
+    required this.entries,
+    required this.color,
+    required this.stageName,
+    this.packagingData,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -267,6 +285,8 @@ class _SplitBranchRow extends StatelessWidget {
                 entry: e.value,
                 color: color,
                 branchIndex: e.key + 1,
+                stageName: stageName,
+                packagingData: packagingData,
               ),
             );
           }).toList(),
@@ -299,6 +319,8 @@ class _SplitBranchRow extends StatelessWidget {
                   entry: entries[i],
                   color: color,
                   branchIndex: i + 1,
+                  stageName: stageName,
+                  packagingData: packagingData,
                 ),
               ),
             );
@@ -317,11 +339,15 @@ class _EntryCard extends StatefulWidget {
   final StageEntry entry;
   final Color color;
   final int? branchIndex;
+  final String? stageName;
+  final List<BatchPackagingEntryModel>? packagingData;
 
   const _EntryCard({
     required this.entry,
     required this.color,
     this.branchIndex,
+    this.stageName,
+    this.packagingData,
   });
 
   @override
@@ -407,7 +433,7 @@ class _EntryCardState extends State<_EntryCard>
                   ],
                   Expanded(
                     child: Text(
-                      e.workerName ?? 'Unknown',
+                      e.workerName ?? 'Factory Staff',
                       style: const TextStyle(
                           fontWeight: FontWeight.w700, fontSize: 13),
                       overflow: TextOverflow.ellipsis,
@@ -433,21 +459,45 @@ class _EntryCardState extends State<_EntryCard>
               ),
             ),
 
-            // ── Weight preview (always visible) ──────────────────────────
+            // ── Preview section (always visible) ──────────────────────────
             Padding(
               padding: const EdgeInsets.only(left: 12, right: 12, bottom: 10),
               child: Row(
                 children: [
-                  _miniChip(
-                      '${e.weightGiven?.toStringAsFixed(1) ?? '—'}g', color),
-                  if (isCompleted && e.weightReceived != null) ...[
-                    const SizedBox(width: 6),
-                    const Icon(Icons.arrow_forward_rounded,
-                        size: 12, color: AppColors.textSecondary),
-                    const SizedBox(width: 6),
+                  if (widget.stageName == 'Packaging')
+                    Builder(builder: (context) {
+                      // Sum total packaged from this worker's entries
+                      final workerPacks = widget.packagingData
+                              ?.where((p) => p.workerId == e.workerId)
+                              .toList() ??
+                          [];
+                      final totalPacked = workerPacks.fold(
+                          0.0, (sum, p) => sum + p.totalJodisPackaged);
+                      
+                      if (workerPacks.isEmpty) {
+                        return _miniChip('Pending', color);
+                      }
+                      
+                      return Row(
+                        children: [
+                          const Icon(Icons.check_circle_outline_rounded, size: 12, color: AppColors.success),
+                          const SizedBox(width: 4),
+                          _miniChip('${totalPacked.toStringAsFixed(0)} Jodi Packed', AppColors.success),
+                        ],
+                      );
+                    })
+                  else ...[
                     _miniChip(
-                        '${e.weightReceived!.toStringAsFixed(1)}g',
-                        AppColors.success),
+                        '${e.weightGiven?.toStringAsFixed(1) ?? '—'}g', color),
+                    if (isCompleted && e.weightReceived != null) ...[
+                      const SizedBox(width: 6),
+                      const Icon(Icons.arrow_forward_rounded,
+                          size: 12, color: AppColors.textSecondary),
+                      const SizedBox(width: 6),
+                      _miniChip(
+                          '${e.weightReceived!.toStringAsFixed(1)}g',
+                          AppColors.success),
+                    ],
                   ],
                 ],
               ),
@@ -456,7 +506,12 @@ class _EntryCardState extends State<_EntryCard>
             // ── Expandable detail ─────────────────────────────────────────
             AnimatedCrossFade(
               firstChild: const SizedBox.shrink(),
-              secondChild: _DetailPanel(entry: e, color: color),
+              secondChild: _DetailPanel(
+                entry: e,
+                color: color,
+                stageName: widget.stageName,
+                packagingData: widget.packagingData,
+              ),
               crossFadeState: _expanded
                   ? CrossFadeState.showSecond
                   : CrossFadeState.showFirst,
@@ -489,15 +544,24 @@ class _EntryCardState extends State<_EntryCard>
 class _DetailPanel extends StatelessWidget {
   final StageEntry entry;
   final Color color;
+  final String? stageName;
+  final List<BatchPackagingEntryModel>? packagingData;
 
-  const _DetailPanel({required this.entry, required this.color});
+  const _DetailPanel({
+    required this.entry,
+    required this.color,
+    this.stageName,
+    this.packagingData,
+  });
 
   @override
   Widget build(BuildContext context) {
     final e = entry;
     final isCompleted = e.isCompleted;
-    final loss = (e.weightGiven != null && e.weightReceived != null)
-        ? e.weightGiven! - e.weightReceived!
+    
+    final rej = e.rejectionWeightGrams ?? 0.0;
+    final unaccountedLoss = (e.weightGiven != null && e.weightReceived != null)
+        ? e.weightGiven! - e.weightReceived! - rej
         : null;
 
     return Container(
@@ -509,7 +573,10 @@ class _DetailPanel extends StatelessWidget {
           Divider(color: color.withValues(alpha: 0.2), height: 1),
           const SizedBox(height: 10),
 
-          _row('Given', e.weightGiven, e.givenDate, color),
+          if (stageName == 'Packaging')
+            _buildPackagingDetails(e)
+          else ...[
+            _row('Given', e.weightGiven, e.givenDate, color),
 
           if (isCompleted && e.weightReceived != null) ...[
             const SizedBox(height: 8),
@@ -530,12 +597,37 @@ class _DetailPanel extends StatelessWidget {
             ),
           ],
 
-          if (loss != null && loss.abs() > 0.001) ...[
+          if (rej > 0) ...[
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: loss > 0
+                color: Colors.red.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.delete_outline, size: 14, color: Colors.red),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Scrap / Rejection: ${rej.toStringAsFixed(2)}g',
+                    style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.red),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          if (unaccountedLoss != null && unaccountedLoss.abs() > 0.001) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: unaccountedLoss > 0
                     ? AppColors.error.withValues(alpha: 0.08)
                     : AppColors.success.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(8),
@@ -544,25 +636,128 @@ class _DetailPanel extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    loss > 0 ? Icons.trending_down_rounded : Icons.trending_up_rounded,
+                    unaccountedLoss > 0 ? Icons.trending_down_rounded : Icons.trending_up_rounded,
                     size: 14,
-                    color: loss > 0 ? AppColors.error : AppColors.success,
+                    color: unaccountedLoss > 0 ? AppColors.error : AppColors.success,
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    '${loss > 0 ? 'Loss' : 'Gain'}: ${loss > 0 ? '-' : '+'}${loss.abs().toStringAsFixed(2)}g',
+                    '${unaccountedLoss > 0 ? 'Unaccounted Loss' : 'Gain'}: ${unaccountedLoss > 0 ? '-' : '+'}${unaccountedLoss.abs().toStringAsFixed(2)}g',
                     style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                         color:
-                            loss > 0 ? AppColors.error : AppColors.success),
+                            unaccountedLoss > 0 ? AppColors.error : AppColors.success),
                   ),
                 ],
               ),
             ),
           ],
+          ], // This closes the else ...[ from line 577
         ],
       ),
+    );
+  }
+
+  Widget _buildPackagingDetails(StageEntry e) {
+    final workerPacks = packagingData
+            ?.where((p) => p.workerId == e.workerId)
+            .toList() ??
+        [];
+
+    if (workerPacks.isEmpty) {
+      return Row(
+        children: [
+          const Icon(Icons.hourglass_top_rounded,
+              size: 13, color: AppColors.warning),
+          const SizedBox(width: 4),
+          Text('Work in progress',
+              style: TextStyle(
+                  fontSize: 12,
+                  color: AppColors.warning,
+                  fontWeight: FontWeight.w600)),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: workerPacks.map((pack) {
+        final rej = pack.totalJodisRejected;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12.0),
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceVariant.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      pack.packagingTypeName ?? 'Packaging Box',
+                      style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary),
+                    ),
+                    Text(
+                      DateFormat('d MMM, h:mm a').format(pack.packagingDate),
+                      style: const TextStyle(
+                          fontSize: 10, color: AppColors.textSecondary),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Packed',
+                              style: TextStyle(
+                                  fontSize: 10, color: AppColors.textSecondary)),
+                          Text(
+                            '${pack.totalJodisPackaged.toStringAsFixed(0)} Jodi',
+                            style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.success),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (rej > 0)
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            const Text('Rejected',
+                                style: TextStyle(
+                                    fontSize: 10, color: AppColors.textSecondary)),
+                            Text(
+                              '${rej.toStringAsFixed(0)} Jodi',
+                              style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.error),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      }).toList(),
     );
   }
 

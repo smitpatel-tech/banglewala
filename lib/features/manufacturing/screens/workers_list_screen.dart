@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -56,7 +57,7 @@ class WorkersListScreen extends ConsumerWidget {
           child: ShimmerLoading(itemCount: 5),
         ),
         error: (error, stack) => Center(
-          child: Text('Error: $error'),
+          child: Text(formatNetworkError(error)),
         ),
       ),
     );

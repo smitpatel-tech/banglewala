@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
+import '../../../core/utils/error_formatter.dart';
 import '../providers/stock_providers.dart';
 
 class StockListScreen extends ConsumerStatefulWidget {
@@ -23,7 +25,9 @@ class _StockListScreenState extends ConsumerState<StockListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final stockAsync = ref.watch(stockBatchesProvider);
+    final summaryAsync = ref.watch(designStockSummaryProvider);
+    final statsAsync = ref.watch(stockDashboardStatsProvider);
+    final sortMode = ref.watch(stockSortModeProvider);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -43,37 +47,118 @@ class _StockListScreenState extends ConsumerState<StockListScreen> {
             backgroundColor: AppColors.surface,
             elevation: 0,
             pinned: true,
-            expandedHeight: 140,
-            flexibleSpace: FlexibleSpaceBar(
-              titlePadding: const EdgeInsets.fromLTRB(48, 0, 16, 16),
-              title: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Ready Stock', style: AppTextStyles.headlineSmall),
-                  const SizedBox(height: 2),
-                  stockAsync.whenData((list) => list).maybeWhen(
-                        data: (list) => Text(
-                          '${list.length} item${list.length == 1 ? '' : 's'} available',
-                          style: AppTextStyles.metadata,
-                        ),
-                        orElse: () => const SizedBox.shrink(),
-                      ),
-                ],
-              ),
+            titleSpacing: 0,
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Ready Stock', style: AppTextStyles.headlineSmall),
+                summaryAsync.maybeWhen(
+                  data: (list) => Text(
+                    '${list.length} design${list.length == 1 ? '' : 's'}',
+                    style: AppTextStyles.metadata,
+                  ),
+                  orElse: () => const SizedBox.shrink(),
+                ),
+              ],
             ),
           ),
 
           // ── Search Bar ─────────────────────────────────────────────────────
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: _SearchBar(controller: _searchController, ref: ref),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: TextField(
+                  controller: _searchController,
+                  style: AppTextStyles.bodyMedium,
+                  decoration: InputDecoration(
+                    hintText: 'Search Design...',
+                    hintStyle: AppTextStyles.metadata,
+                    prefixIcon: const Icon(Icons.search_rounded,
+                        color: AppColors.neutralIndicator, size: 20),
+                    suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _searchController,
+                      builder: (context, value, child) {
+                        if (value.text.isEmpty) return const SizedBox.shrink();
+                        return IconButton(
+                          icon: const Icon(Icons.close_rounded,
+                              color: AppColors.neutralIndicator, size: 18),
+                          onPressed: () {
+                            _searchController.clear();
+                            ref.read(stockSearchQueryProvider.notifier).clear();
+                          },
+                        );
+                      },
+                    ),
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 13),
+                  ),
+                  onChanged: (v) =>
+                      ref.read(stockSearchQueryProvider.notifier).update(v),
+                ),
+              ),
             ),
           ),
 
-          // ── Content ────────────────────────────────────────────────────────
-          stockAsync.when(
+          // ── Dashboard Summary Strip ────────────────────────────────────────
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: _DashboardStrip(statsAsync: statsAsync),
+            ),
+          ),
+
+          // ── Sort Chips ─────────────────────────────────────────────────────
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _SortChip(
+                      label: 'Most Stock',
+                      icon: Icons.arrow_downward_rounded,
+                      isSelected: sortMode == StockSortMode.mostStock,
+                      onTap: () => ref
+                          .read(stockSortModeProvider.notifier)
+                          .set(StockSortMode.mostStock),
+                    ),
+                    const SizedBox(width: 8),
+                    _SortChip(
+                      label: 'Lowest Stock',
+                      icon: Icons.arrow_upward_rounded,
+                      isSelected: sortMode == StockSortMode.leastStock,
+                      onTap: () => ref
+                          .read(stockSortModeProvider.notifier)
+                          .set(StockSortMode.leastStock),
+                    ),
+                    const SizedBox(width: 8),
+                    _SortChip(
+                      label: 'Recently Produced',
+                      icon: Icons.schedule_rounded,
+                      isSelected: sortMode == StockSortMode.recentlyProduced,
+                      onTap: () => ref
+                          .read(stockSortModeProvider.notifier)
+                          .set(StockSortMode.recentlyProduced),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          const SliverToBoxAdapter(child: SizedBox(height: 10)),
+
+          // ── Design Cards List ──────────────────────────────────────────────
+          summaryAsync.when(
             loading: () => const SliverFillRemaining(
               child: Center(child: CircularProgressIndicator()),
             ),
@@ -88,15 +173,15 @@ class _StockListScreenState extends ConsumerState<StockListScreen> {
                     Text('Failed to load stock',
                         style: AppTextStyles.cardTitle),
                     const SizedBox(height: 4),
-                    Text(e.toString(),
+                    Text(formatNetworkError(e),
                         style: AppTextStyles.metadata,
                         textAlign: TextAlign.center),
                   ],
                 ),
               ),
             ),
-            data: (items) {
-              if (items.isEmpty) {
+            data: (designs) {
+              if (designs.isEmpty) {
                 return SliverFillRemaining(
                   child: _EmptyState(
                     isFiltered: _searchController.text.isNotEmpty,
@@ -109,9 +194,9 @@ class _StockListScreenState extends ConsumerState<StockListScreen> {
                   delegate: SliverChildBuilderDelegate(
                     (context, i) => Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: _StockCard(item: items[i]),
+                      child: _DesignCard(summary: designs[i]),
                     ),
-                    childCount: items.length,
+                    childCount: designs.length,
                   ),
                 ),
               );
@@ -123,66 +208,15 @@ class _StockListScreenState extends ConsumerState<StockListScreen> {
   }
 }
 
-// ── Search Bar ────────────────────────────────────────────────────────────────
+// ── Dashboard Summary Strip ───────────────────────────────────────────────────
 
-class _SearchBar extends StatelessWidget {
-  final TextEditingController controller;
-  final WidgetRef ref;
+class _DashboardStrip extends StatelessWidget {
+  final AsyncValue<StockDashboardStats> statsAsync;
 
-  const _SearchBar({required this.controller, required this.ref});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: TextField(
-        controller: controller,
-        style: AppTextStyles.bodyMedium,
-        decoration: InputDecoration(
-          hintText: 'Search by design name or number...',
-          hintStyle: AppTextStyles.metadata,
-          prefixIcon: const Icon(Icons.search_rounded,
-              color: AppColors.neutralIndicator, size: 20),
-          suffixIcon: ValueListenableBuilder<TextEditingValue>(
-            valueListenable: controller,
-            builder: (_, value, __) {
-              if (value.text.isEmpty) return const SizedBox.shrink();
-              return IconButton(
-                icon: const Icon(Icons.close_rounded,
-                    color: AppColors.neutralIndicator, size: 18),
-                onPressed: () {
-                  controller.clear();
-                  ref.read(stockSearchQueryProvider.notifier).clear();
-                },
-              );
-            },
-          ),
-          border: InputBorder.none,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        ),
-        onChanged: (v) =>
-            ref.read(stockSearchQueryProvider.notifier).update(v),
-      ),
-    );
-  }
-}
-
-// ── Stock Card ────────────────────────────────────────────────────────────────
-
-class _StockCard extends StatelessWidget {
-  final UnifiedStockItem item;
-  const _StockCard({required this.item});
+  const _DashboardStrip({required this.statsAsync});
 
   @override
   Widget build(BuildContext context) {
-    final jodiMap = item.sizesJodi;
-    final totalJodi = item.totalJodis;
-
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
@@ -196,213 +230,351 @@ class _StockCard extends StatelessWidget {
           ),
         ],
       ),
+      child: statsAsync.when(
+        loading: () => const Padding(
+          padding: EdgeInsets.all(20),
+          child: Center(
+            child: SizedBox(
+              height: 24,
+              width: 24,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+        ),
+        error: (e, _) => Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text('Could not load stats', style: AppTextStyles.metadata),
+        ),
+        data: (stats) => IntrinsicHeight(
+          child: Row(
+            children: [
+              Expanded(
+                child: _StatTile(
+                  icon: Icons.design_services_rounded,
+                  color: AppColors.primary,
+                  label: 'Total Designs',
+                  value: stats.totalDesigns.toString(),
+                ),
+              ),
+              _VerticalDivider(),
+              Expanded(
+                child: _StatTile(
+                  icon: Icons.shopping_bag_outlined,
+                  color: AppColors.stageGold,
+                  label: 'Total Stock',
+                  value: _formatJodi(stats.totalJodi),
+                  suffix: 'Jodi',
+                ),
+              ),
+              _VerticalDivider(),
+              Expanded(
+                child: _StatTile(
+                  icon: Icons.currency_rupee_rounded,
+                  color: AppColors.success,
+                  label: 'Inv. Value',
+                  value: _formatCurrency(stats.totalInventoryValue),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static String _formatJodi(double v) {
+    if (v >= 1000) {
+      return '${(v / 1000).toStringAsFixed(1)}K';
+    }
+    return v.toStringAsFixed(0);
+  }
+
+  static String _formatCurrency(double v) {
+    if (v >= 100000) {
+      return '₹${(v / 100000).toStringAsFixed(1)}L';
+    }
+    if (v >= 1000) {
+      return '₹${(v / 1000).toStringAsFixed(1)}K';
+    }
+    return '₹${v.toStringAsFixed(0)}';
+  }
+}
+
+class _VerticalDivider extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) =>
+      Container(width: 1, color: AppColors.border);
+}
+
+class _StatTile extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String label;
+  final String value;
+  final String? suffix;
+
+  const _StatTile({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.value,
+    this.suffix,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // ── Card Header ──────────────────────────────────────────────────
           Container(
-            padding: const EdgeInsets.all(16),
-            decoration: const BoxDecoration(
-              border: Border(
-                bottom: BorderSide(color: AppColors.border),
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, color: color, size: 16),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Flexible(
+                child: Text(
+                  value,
+                  style: AppTextStyles.metricMedium.copyWith(
+                    color: color,
+                    fontSize: 18,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (suffix != null) ...[
+                const SizedBox(width: 3),
+                Text(suffix!,
+                    style: AppTextStyles.labelSmall.copyWith(color: color)),
+              ],
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: AppTextStyles.labelSmall,
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Sort Chip ─────────────────────────────────────────────────────────────────
+
+class _SortChip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _SortChip({
+    required this.label,
+    required this.icon,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: isSelected ? AppColors.primary : AppColors.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isSelected ? AppColors.primary : AppColors.border,
+          ),
+          boxShadow: isSelected
+              ? [
+                  BoxShadow(
+                    color: AppColors.primary.withValues(alpha: 0.25),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : [],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 14,
+              color: isSelected ? Colors.white : AppColors.textSecondary,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: AppTextStyles.labelMedium.copyWith(
+                color: isSelected ? Colors.white : AppColors.textSecondary,
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
               ),
             ),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: item.isManual
-                        ? AppColors.secondaryContainer
-                        : AppColors.primaryLight,
-                    borderRadius: BorderRadius.circular(10),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Design Card ───────────────────────────────────────────────────────────────
+
+class _DesignCard extends StatelessWidget {
+  final DesignStockSummary summary;
+
+  const _DesignCard({required this.summary});
+
+  @override
+  Widget build(BuildContext context) {
+    final totalJodi = summary.totalJodis;
+    final avgCost = summary.weightedAvgCost;
+    final fmt = NumberFormat('#,##0', 'en_IN');
+
+    return Card(
+      elevation: 0,
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      shadowColor: AppColors.textPrimary.withValues(alpha: 0.04),
+      child: InkWell(
+        onTap: () => context.push('/inventory/stock/design', extra: summary),
+        borderRadius: BorderRadius.circular(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ── Header ──────────────────────────────────────────────────
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  // Icon avatar
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryLight,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.inventory_2_rounded,
+                      color: AppColors.primary,
+                      size: 22,
+                    ),
                   ),
-                  child: Icon(
-                    item.isManual
-                        ? Icons.add_box_rounded
-                        : Icons.inventory_2_rounded,
-                    color: item.isManual
-                        ? AppColors.secondary
-                        : AppColors.primary,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          summary.designName,
+                          style: AppTextStyles.cardTitle,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            _Chip(
+                              label: '#${summary.designNumber}',
+                              color: AppColors.stageGold,
+                            ),
+                            const SizedBox(width: 6),
+                            _Chip(
+                              label:
+                                  '${summary.batchCount} Batch${summary.batchCount == 1 ? '' : 'es'}',
+                              color: AppColors.stageMena,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  // Arrow
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppColors.neutralIndicator,
                     size: 22,
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.designName,
-                        style: AppTextStyles.cardTitle,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      Row(
-                        children: [
-                          _Chip(
-                            label: '#${item.designNumber}',
-                            color: AppColors.stageGold,
-                          ),
-                          const SizedBox(width: 6),
-                          if (!item.isManual && item.batchLabel != null)
-                            _Chip(
-                              label: item.batchLabel!,
-                              color: AppColors.primary,
-                            ),
-                          if (item.isManual)
-                            _Chip(
-                              label: 'Manual',
-                              color: AppColors.secondary,
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                // Ready badge
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: AppColors.successLight,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.check_circle_rounded,
-                              color: AppColors.success, size: 12),
-                          const SizedBox(width: 4),
-                          Text('Ready',
-                              style: AppTextStyles.badge
-                                  .copyWith(color: AppColors.success)),
-                        ],
-                      ),
-                    ),
-                    if (item.section != null) ...[
-                      const SizedBox(height: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryLight,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          'Section ${item.section}',
-                          style: AppTextStyles.badge
-                              .copyWith(color: AppColors.primary),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-
-          // ── Metrics Row ──────────────────────────────────────────────────
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _MetricCell(
-                    label: 'Total Jodis',
-                    value: totalJodi > 0
-                        ? totalJodi.toStringAsFixed(0)
-                        : '—',
-                    icon: Icons.shopping_bag_outlined,
-                    color: AppColors.stageGold,
-                  ),
-                ),
-                Container(width: 1, height: 40, color: AppColors.border),
-                Expanded(
-                  child: _MetricCell(
-                    label: 'Sizes',
-                    value: jodiMap.isNotEmpty
-                        ? jodiMap.keys.take(3).join(', ')
-                        : '—',
-                    icon: Icons.straighten_rounded,
-                    color: AppColors.stageMena,
-                  ),
-                ),
-                Container(width: 1, height: 40, color: AppColors.border),
-                Expanded(
-                  child: _MetricCell(
-                    label: 'Cost / Jodi',
-                    value: item.costPerJodi != null
-                        ? '₹${item.costPerJodi!.toStringAsFixed(0)}'
-                        : '—',
-                    isPlaceholder: item.costPerJodi == null,
-                    icon: Icons.currency_rupee_rounded,
-                    color: AppColors.secondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // ── Size Breakdown ────────────────────────────────────────────────
-          if (jodiMap.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Divider(color: AppColors.border, height: 1),
-                  const SizedBox(height: 12),
-                  Text('Size Breakdown',
-                      style: AppTextStyles.labelSmall
-                          .copyWith(letterSpacing: 0.8)),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: jodiMap.entries.map((e) {
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceVariant,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Text(
-                          '${e.key}: ${e.value.toStringAsFixed(0)} jodi',
-                          style: AppTextStyles.labelMedium
-                              .copyWith(color: AppColors.textPrimary),
-                        ),
-                      );
-                    }).toList(),
-                  ),
                 ],
               ),
             ),
 
-          // ── Notes ─────────────────────────────────────────────────────────
-          if (item.notes != null && item.notes!.isNotEmpty)
+            // ── Divider ─────────────────────────────────────────────────
+            const Divider(height: 1, color: AppColors.border),
+
+            // ── Metrics Row ─────────────────────────────────────────────
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.notes_rounded,
-                      size: 14, color: AppColors.neutralIndicator),
-                  const SizedBox(width: 6),
                   Expanded(
-                    child: Text(item.notes!,
-                        style: AppTextStyles.metadata),
+                    child: _MetricCell(
+                      label: 'Available',
+                      value: '${fmt.format(totalJodi)} Jodi',
+                      icon: Icons.shopping_bag_outlined,
+                      color: AppColors.stageGold,
+                    ),
+                  ),
+                  Container(width: 1, height: 36, color: AppColors.border),
+                  Expanded(
+                    child: _MetricCell(
+                      label: 'Avg Cost',
+                      value: avgCost != null
+                          ? '₹${avgCost.toStringAsFixed(2)}'
+                          : '—',
+                      icon: Icons.currency_rupee_rounded,
+                      color: AppColors.secondary,
+                      isPlaceholder: avgCost == null,
+                    ),
                   ),
                 ],
               ),
             ),
-        ],
+
+            // ── Tap Hint Footer ──────────────────────────────────────────
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: const BoxDecoration(
+                color: AppColors.primaryLight,
+                borderRadius: BorderRadius.vertical(
+                  bottom: Radius.circular(14),
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.layers_rounded,
+                      size: 12, color: AppColors.primary),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Tap to view batch details →',
+                    style: AppTextStyles.labelSmall
+                        .copyWith(color: AppColors.primary),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -452,38 +624,41 @@ class _MetricCell extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
+      child: Row(
         children: [
-          Icon(icon, color: color, size: 16),
-          const SizedBox(height: 4),
-          isPlaceholder
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, color: color, size: 15),
+          ),
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              isPlaceholder
+                  ? Row(
+                      children: [
+                        Text(
+                          value,
+                          style: AppTextStyles.labelLarge
+                              .copyWith(color: AppColors.textHint),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.access_time_rounded,
+                            color: AppColors.textHint, size: 11),
+                      ],
+                    )
+                  : Text(
                       value,
-                      style: AppTextStyles.cardTitle
-                          .copyWith(color: AppColors.textHint),
-                      textAlign: TextAlign.center,
+                      style: AppTextStyles.labelLarge.copyWith(color: color),
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(width: 4),
-                    const Icon(Icons.access_time_rounded,
-                        color: AppColors.textHint, size: 11),
-                  ],
-                )
-              : Text(
-                  value,
-                  style:
-                      AppTextStyles.cardTitle.copyWith(color: color),
-                  textAlign: TextAlign.center,
-                  overflow: TextOverflow.ellipsis,
-                ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: AppTextStyles.metadata,
-            textAlign: TextAlign.center,
+              Text(label, style: AppTextStyles.metadata),
+            ],
           ),
         ],
       ),
@@ -516,7 +691,7 @@ class _EmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           Text(
-            isFiltered ? 'No matches found' : 'No stock yet',
+            isFiltered ? 'No designs found' : 'No stock yet',
             style: AppTextStyles.sectionTitle,
           ),
           const SizedBox(height: 8),

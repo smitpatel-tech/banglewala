@@ -52,27 +52,29 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       // Delay slightly after animation completes before checking auth
       Future.delayed(const Duration(milliseconds: 200), () {
         if (!mounted) return;
-        final authState = ref.read(authProvider);
-        if (authState is AuthAuthenticated) {
-          context.go('/dashboard');
-        } else if (authState is AuthUnauthenticated) {
-          context.go('/login');
-        } else {
-          // If still loading, wait for authState to change
-          // We can just rely on the router's redirect to catch us once loading is done,
-          // but since we bypass redirect on /splash, we need to handle it.
-          // Better yet, redirect bypass logic in router should handle it.
-          // Wait, if it's still loading, let's wait a bit.
-          ref.listenManual(authProvider, (prev, next) {
-            if (next is AuthAuthenticated) {
-              context.go('/dashboard');
-            } else if (next is AuthUnauthenticated) {
-              context.go('/login');
-            }
-          });
-        }
+        _navigateBasedOnAuth();
       });
     });
+  }
+
+  void _navigateBasedOnAuth() {
+    if (!mounted) return;
+    final authState = ref.read(authProvider);
+    if (authState is AuthAuthenticated) {
+      context.go('/dashboard');
+    } else if (authState is AuthUnauthenticated || authState is AuthError) {
+      context.go('/login');
+    } else {
+      // Still loading — listen for the next state change
+      ref.listenManual(authProvider, (prev, next) {
+        if (!mounted) return;
+        if (next is AuthAuthenticated) {
+          context.go('/dashboard');
+        } else if (next is AuthUnauthenticated || next is AuthError) {
+          context.go('/login');
+        }
+      });
+    }
   }
 
   @override

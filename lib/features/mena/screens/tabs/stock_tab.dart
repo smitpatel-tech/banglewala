@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -22,7 +23,7 @@ class MenaStockTab extends ConsumerWidget {
       child: batchesAsync.when(
         data: (allBatches) {
           final batches = allBatches
-              .where((b) => b.batchStatus != MenaBatchStatus.completed)
+              .where((b) => b.batchStatus != MenaBatchStatus.completed && b.totalRemainingGrams > 0)
               .toList();
 
           if (batches.isEmpty) {
@@ -51,7 +52,7 @@ class MenaStockTab extends ConsumerWidget {
           child: ShimmerLoading(itemCount: 4),
         ),
         error: (e, _) => Center(
-          child: Text('Error: $e', style: AppTextStyles.bodyMedium),
+          child: Text(formatNetworkError(e), style: AppTextStyles.bodyMedium),
         ),
       ),
     );

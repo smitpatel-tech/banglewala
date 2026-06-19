@@ -1,9 +1,17 @@
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+
 class SupabaseConstants {
   SupabaseConstants._();
 
-  static const String supabaseUrl = 'https://vwxatsubhqcztckxfevw.supabase.co';
-  static const String supabaseAnonKey =
-      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ3eGF0c3ViaHFjenRja3hmZXZ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg5MjI0NDEsImV4cCI6MjA5NDQ5ODQ0MX0.9LwS72Xw-rqo2qv2mX5lrlC3DBRedM84wOUjzQ8N5pk';
+  /// Supabase project URL — loaded from the `.env` asset at startup.
+  static String get supabaseUrl =>
+      dotenv.env['SUPABASE_URL'] ??
+      (throw StateError('SUPABASE_URL not found in .env'));
+
+  /// Supabase anonymous key — loaded from the `.env` asset at startup.
+  static String get supabaseAnonKey =>
+      dotenv.env['SUPABASE_ANON_KEY'] ??
+      (throw StateError('SUPABASE_ANON_KEY not found in .env'));
 
   // Table names
   static const String profilesTable = 'profiles';
@@ -35,3 +43,4 @@ class SupabaseConstants {
   static const String invoiceDashboardStatsView = 'invoice_dashboard_stats';
   static const String invoicesOutstandingView   = 'invoices_outstanding';
 }
+

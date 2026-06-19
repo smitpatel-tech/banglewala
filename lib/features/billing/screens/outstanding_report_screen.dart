@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
+import '../../../core/utils/error_formatter.dart';
 import '../repositories/invoices_repository.dart';
 
 // ── Outstanding Report Screen ────────────────────────────────────────────────
@@ -24,10 +25,11 @@ class _OutstandingReportScreenState
 
   @override
   Widget build(BuildContext context) {
-    final params = <String, String?>{
-      'ageFilter': _ageFilter,
-      'sort': _sort,
-    };
+    final params = (
+      customerId: null,
+      ageFilter: _ageFilter,
+      sort: _sort,
+    );
     final dataAsync = ref.watch(outstandingInvoicesProvider(params));
     final fmt = NumberFormat('#,##,##0.00', 'en_IN');
     final dateFmt = DateFormat('dd MMM yy');
@@ -54,7 +56,7 @@ class _OutstandingReportScreenState
               loading: () =>
                   const Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(
-                child: Text('Error: $e',
+                child: Text(formatNetworkError(e),
                     style: AppTextStyles.bodyMedium
                         .copyWith(color: AppColors.error)),
               ),

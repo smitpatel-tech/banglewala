@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -33,13 +34,49 @@ class _StartPackagingScreenState extends ConsumerState<StartPackagingScreen> {
 
   BatchTrackingModel get _batch => widget.batch;
 
-  /// Size → total jodis available from the last Mena entry.
-  /// Uses effectiveSizeJodis which prefers sizeJodiGiven (always filled at give
-  /// time) over sizeJodiReceived (often empty since mena RPC doesn't write per-size).
+  /// Jodis already allocated (packed or in-progress) across all entries.
+  Map<String, double> get _alreadyPackedSizeJodis {
+    final packed = <String, double>{};
+    for (final entry in _batch.allPackagingEntries) {
+      entry.sizeJodiPackaged.forEach((size, count) {
+        packed[size] = (packed[size] ?? 0) + count;
+      });
+    }
+    return packed;
+  }
+
+  /// Jodis already REJECTED across all packaging entries.
+  Map<String, double> get _alreadyRejectedSizeJodis {
+    final rejected = <String, double>{};
+    for (final entry in _batch.allPackagingEntries) {
+      entry.sizeJodiRejected.forEach((size, count) {
+        rejected[size] = (rejected[size] ?? 0) + count;
+      });
+    }
+    return rejected;
+  }
+
+  /// Size → REMAINING jodis available for this packaging run.
+  /// = Mena received − already packed − already rejected.
+  /// This is the correct value to show in the form for partial-batch runs.
   Map<String, double> get _availableSizeJodis {
     if (_batch.menaEntries.isEmpty) return {};
     final last = _batch.menaEntries.last;
-    return last.effectiveSizeJodis;
+    final base = Map<String, double>.from(last.effectiveSizeJodis);
+
+    // Subtract already-packed jodis
+    _alreadyPackedSizeJodis.forEach((size, count) {
+      base[size] = (base[size] ?? 0) - count;
+      if ((base[size] ?? 0) <= 0) base.remove(size);
+    });
+
+    // Subtract already-rejected jodis
+    _alreadyRejectedSizeJodis.forEach((size, count) {
+      base[size] = (base[size] ?? 0) - count;
+      if ((base[size] ?? 0) <= 0) base.remove(size);
+    });
+
+    return base;
   }
 
   double get _totalAvailableJodis =>
@@ -150,7 +187,7 @@ class _StartPackagingScreenState extends ConsumerState<StartPackagingScreen> {
       context.pop();
     } else {
       final err = ref.read(packBatchActionProvider).error;
-      _snack('Error: $err', isError: true);
+      _snack(formatNetworkError(err), isError: true);
     }
   }
 
@@ -176,6 +213,50 @@ class _StartPackagingScreenState extends ConsumerState<StartPackagingScreen> {
     final typesAsync = ref.watch(packagingTypesProvider);
     final actionState = ref.watch(packBatchActionProvider);
     final isLoading = actionState.isLoading;
+
+    // Guard: if all jodis have already been packed/rejected, show a message
+    if (_totalAvailableJodis <= 0 && _batch.menaEntries.isNotEmpty) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          elevation: 0,
+          iconTheme: const IconThemeData(color: Colors.black87),
+          title: const Text('Pack Batch',
+              style: TextStyle(color: Colors.black87, fontWeight: FontWeight.w700)),
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.check_circle_rounded,
+                    size: 72, color: AppColors.success.withValues(alpha: 0.7)),
+                const SizedBox(height: 16),
+                const Text(
+                  'All jodis have been packed!',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'There are no remaining jodis to allocate for this batch. '  
+                  'Use "Move to Stock" to finalise it.',
+                  style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+                OutlinedButton(
+                  onPressed: () => context.pop(),
+                  child: const Text('Go Back'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: AppColors.background,

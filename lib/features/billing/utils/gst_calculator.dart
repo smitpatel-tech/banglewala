@@ -7,15 +7,19 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 class GstBreakdown {
-  final double subtotal;
-  final double cgst;      // 1.5% of subtotal (intrastate)
-  final double sgst;      // 1.5% of subtotal (intrastate)
-  final double igst;      // 3.0% of subtotal (interstate)
+  final double subtotal;      // raw sum of items
+  final double discount;     // flat discount applied before GST
+  final double taxableValue; // subtotal - discount (GST base)
+  final double cgst;         // 1.5% of taxableValue (intrastate)
+  final double sgst;         // 1.5% of taxableValue (intrastate)
+  final double igst;         // 3.0% of taxableValue (interstate)
   final double grandTotal;
   final bool isInterstate;
 
   const GstBreakdown({
     required this.subtotal,
+    this.discount = 0,
+    required this.taxableValue,
     required this.cgst,
     required this.sgst,
     required this.igst,
@@ -36,22 +40,27 @@ class GstCalculator {
   GstCalculator._();
 
   /// Calculates full GST breakdown for a given subtotal.
+  /// [discount] is a flat amount deducted from subtotal before GST is applied.
   /// [isInterstate] = true → IGST 3%; false → CGST 1.5% + SGST 1.5%
   static GstBreakdown calculate({
     required double subtotal,
     required bool isInterstate,
+    double discount = 0,
   }) {
-    final cgst = isInterstate ? 0.0 : _round(subtotal * cgstRate / 100);
-    final sgst = isInterstate ? 0.0 : _round(subtotal * sgstRate / 100);
-    final igst = isInterstate ? _round(subtotal * gstRate / 100) : 0.0;
-    final grandTotal = subtotal + cgst + sgst + igst;
+    final taxableValue = _round((subtotal - discount).clamp(0, double.infinity));
+    final cgst = isInterstate ? 0.0 : _round(taxableValue * cgstRate / 100);
+    final sgst = isInterstate ? 0.0 : _round(taxableValue * sgstRate / 100);
+    final igst = isInterstate ? _round(taxableValue * gstRate / 100) : 0.0;
+    final grandTotal = taxableValue + cgst + sgst + igst;
 
     return GstBreakdown(
-      subtotal:    subtotal,
-      cgst:        cgst,
-      sgst:        sgst,
-      igst:        igst,
-      grandTotal:  _round(grandTotal),
+      subtotal:     subtotal,
+      discount:     discount,
+      taxableValue: taxableValue,
+      cgst:         cgst,
+      sgst:         sgst,
+      igst:         igst,
+      grandTotal:   _round(grandTotal),
       isInterstate: isInterstate,
     );
   }

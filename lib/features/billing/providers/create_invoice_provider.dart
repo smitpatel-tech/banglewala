@@ -5,6 +5,8 @@ import '../models/invoice_item_model.dart';
 import '../models/invoice_model.dart';
 import '../repositories/invoices_repository.dart';
 import '../utils/gst_calculator.dart';
+import '../../../core/utils/error_formatter.dart';
+
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
@@ -13,6 +15,7 @@ class CreateInvoiceState {
   final DateTime invoiceDate;
   final String notes;
   final List<InvoiceItemModel> items;
+  final double discount;       // flat discount before GST
   final bool isSubmitting;
   final String? error;
 
@@ -21,6 +24,7 @@ class CreateInvoiceState {
     required this.invoiceDate,
     required this.notes,
     required this.items,
+    this.discount = 0,
     required this.isSubmitting,
     this.error,
   });
@@ -38,6 +42,7 @@ class CreateInvoiceState {
   GstBreakdown get gstBreakdown => GstCalculator.calculate(
         subtotal: subtotal,
         isInterstate: isInterstate,
+        discount: discount,
       );
 
   /// Grand total including all taxes.
@@ -60,6 +65,7 @@ class CreateInvoiceState {
         invoiceDate: DateTime.now(),
         notes: '',
         items: const [],
+        discount: 0,
         isSubmitting: false,
       );
 
@@ -69,6 +75,7 @@ class CreateInvoiceState {
     DateTime? invoiceDate,
     String? notes,
     List<InvoiceItemModel>? items,
+    double? discount,
     bool? isSubmitting,
     String? error,
     bool clearError = false,
@@ -79,6 +86,7 @@ class CreateInvoiceState {
       invoiceDate: invoiceDate ?? this.invoiceDate,
       notes: notes ?? this.notes,
       items: items ?? this.items,
+      discount: discount ?? this.discount,
       isSubmitting: isSubmitting ?? this.isSubmitting,
       error: clearError ? null : (error ?? this.error),
     );
@@ -109,6 +117,9 @@ class CreateInvoiceNotifier extends Notifier<CreateInvoiceState> {
   void setDate(DateTime date) => state = state.copyWith(invoiceDate: date);
 
   void setNotes(String notes) => state = state.copyWith(notes: notes);
+
+  void setDiscount(double discount) =>
+      state = state.copyWith(discount: discount.clamp(0, state.subtotal));
 
   // ── Item management ───────────────────────────────────────────────────────
 
@@ -158,7 +169,8 @@ class CreateInvoiceNotifier extends Notifier<CreateInvoiceState> {
       final invoiceData = <String, dynamic>{
         'customer_id': state.selectedCustomer!.id,
         'date': state.invoiceDate.toIso8601String().substring(0, 10),
-        'subtotal': breakdown.subtotal,
+        'subtotal': breakdown.taxableValue,   // taxable value after discount
+        'discount': state.discount,
         'cgst_amount': breakdown.cgst,
         'sgst_amount': breakdown.sgst,
         'igst_amount': breakdown.igst,
@@ -186,7 +198,7 @@ class CreateInvoiceNotifier extends Notifier<CreateInvoiceState> {
 
       return invoice;
     } catch (e) {
-      state = state.copyWith(isSubmitting: false, error: e.toString());
+      state = state.copyWith(isSubmitting: false, error: formatNetworkError(e));
       return null;
     }
   }

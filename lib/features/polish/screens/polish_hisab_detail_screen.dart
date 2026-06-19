@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -89,7 +90,7 @@ class _PolishHisabDetailScreenState
       );
 
       final monthStr = DateFormat('MMM_yyyy').format(DateTime(yr, mo));
-      final fileName = '${karigar.name}_PolishHisab_$monthStr.pdf'.replaceAll(' ', '_');
+      final fileName = '${karigar.name}_$monthStr.pdf'.replaceAll(' ', '_');
 
       await PolishHisabPdfService.printOrShare(pdfBytes, fileName);
     } catch (e) {
@@ -200,7 +201,7 @@ class _PolishHisabDetailScreenState
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (e, _) => Center(child: Text(formatNetworkError(e))),
       ),
 
       // Settle bottom sheet
@@ -235,7 +236,7 @@ class _PolishHisabDetailScreenState
                 messenger.showSnackBar(SnackBar(
                   content: Text(ok
                       ? '✓ Month settled! ₹${amount.toStringAsFixed(2)} paid.'
-                      : 'Error: ${ref.read(polishSettleProvider).error}'),
+                      : formatNetworkError(ref.read(polishSettleProvider).error)),
                   backgroundColor:
                       ok ? AppColors.success : AppColors.error,
                 ));

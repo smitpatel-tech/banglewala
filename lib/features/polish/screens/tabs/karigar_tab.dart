@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -91,7 +92,7 @@ class _KarigarTabState extends ConsumerState<KarigarTab> {
                 padding: EdgeInsets.all(16),
                 child: ShimmerLoading(itemCount: 5),
               ),
-              error: (e, _) => Center(child: Text('Error: $e')),
+              error: (e, _) => Center(child: Text(formatNetworkError(e))),
             ),
           ),
         ),

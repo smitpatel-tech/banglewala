@@ -47,7 +47,7 @@ class BillingHomeScreen extends ConsumerWidget {
           ref.invalidate(_recentInvoicesProvider);
         },
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
           children: [
             // ── Stats cards ────────────────────────────────────────────────
             statsAsync.when(

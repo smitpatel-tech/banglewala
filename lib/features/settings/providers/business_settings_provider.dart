@@ -1,9 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:image_cropper/image_cropper.dart';
+import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/constants/supabase_constants.dart';
 import '../../../core/services/supabase_service.dart';
+import '../../../core/utils/error_formatter.dart';
 import '../../../shared/models/business_info.dart';
 
 // ── Model ─────────────────────────────────────────────────────────────────────
@@ -20,6 +23,7 @@ class BusinessSettings {
   final String? gstin;
   final String? logoUrl;
   final String? bankName;
+  final String? bankBranch;
   final String? accountNumber;
   final String? ifscCode;
 
@@ -35,6 +39,7 @@ class BusinessSettings {
     this.gstin,
     this.logoUrl,
     this.bankName,
+    this.bankBranch,
     this.accountNumber,
     this.ifscCode,
   });
@@ -52,6 +57,7 @@ class BusinessSettings {
       gstin:         map['gstin'] as String?,
       logoUrl:       map['logo_url'] as String?,
       bankName:      map['bank_name'] as String?,
+      bankBranch:    map['bank_branch'] as String?,
       accountNumber: map['account_number'] as String?,
       ifscCode:      map['ifsc_code'] as String?,
     );
@@ -68,6 +74,7 @@ class BusinessSettings {
     String? gstin,
     String? logoUrl,
     String? bankName,
+    String? bankBranch,
     String? accountNumber,
     String? ifscCode,
   }) {
@@ -83,6 +90,7 @@ class BusinessSettings {
       gstin:         gstin ?? this.gstin,
       logoUrl:       logoUrl ?? this.logoUrl,
       bankName:      bankName ?? this.bankName,
+      bankBranch:    bankBranch ?? this.bankBranch,
       accountNumber: accountNumber ?? this.accountNumber,
       ifscCode:      ifscCode ?? this.ifscCode,
     );
@@ -99,6 +107,7 @@ class BusinessSettings {
         'gstin':          gstin,
         'logo_url':       logoUrl,
         'bank_name':      bankName,
+        'bank_branch':    bankBranch,
         'account_number': accountNumber,
         'ifsc_code':      ifscCode,
         'updated_at':     DateTime.now().toIso8601String(),
@@ -167,13 +176,36 @@ class BusinessSettingsNotifier
     final file = await picker.pickImage(
       source: ImageSource.gallery,
       imageQuality: 80,
-      maxWidth: 512,
-      maxHeight: 512,
     );
     if (file == null) return null;
 
-    final bytes = await file.readAsBytes();
-    final ext = file.path.split('.').last.toLowerCase();
+    final croppedFile = await ImageCropper().cropImage(
+      sourcePath: file.path,
+      uiSettings: [
+        AndroidUiSettings(
+          toolbarTitle: 'Crop Logo',
+          toolbarColor: const Color(0xFF1E3A5F),
+          toolbarWidgetColor: Colors.white,
+          initAspectRatio: CropAspectRatioPreset.square,
+          lockAspectRatio: true,
+          hideBottomControls: true,
+          cropStyle: CropStyle.circle,
+          aspectRatioPresets: [CropAspectRatioPreset.square],
+        ),
+        IOSUiSettings(
+          title: 'Crop Logo',
+          aspectRatioLockEnabled: true,
+          resetAspectRatioEnabled: false,
+          cropStyle: CropStyle.circle,
+          aspectRatioPresets: [CropAspectRatioPreset.square],
+        ),
+      ],
+    );
+
+    if (croppedFile == null) return null;
+
+    final bytes = await croppedFile.readAsBytes();
+    final ext = croppedFile.path.split('.').last.toLowerCase();
     final fileName = 'logo_${DateTime.now().millisecondsSinceEpoch}.$ext';
 
     await SupabaseService.client.storage
@@ -211,7 +243,7 @@ class BusinessSettingsNotifier
       await _fetch();
       return const SaveSuccess();
     } catch (e) {
-      return SaveError(e.toString());
+      return SaveError(formatNetworkError(e));
     }
   }
 }
@@ -238,6 +270,7 @@ final businessInfoProvider = Provider<BusinessInfo>((ref) {
     state:         settings.state,
     pincode:       settings.pincode,
     bankName:      settings.bankName,
+    bankBranch:    settings.bankBranch,
     accountNumber: settings.accountNumber,
     ifscCode:      settings.ifscCode,
   );

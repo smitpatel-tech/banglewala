@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
+import '../../../core/utils/error_formatter.dart';
 import '../../../features/auth/providers/auth_provider.dart';
 import '../../../shared/models/design_model.dart';
 import '../../../shared/models/worker_model.dart';
@@ -13,6 +14,8 @@ import '../../../features/inventory/repositories/designs_repository.dart';
 import '../models/polish_models.dart';
 import '../providers/polish_providers.dart';
 import '../utils/polish_calculations.dart';
+import 'widgets/receive_date_picker.dart';
+import 'widgets/next_stage_picker.dart';
 
 class PolishReceiveWorkScreen extends ConsumerStatefulWidget {
   const PolishReceiveWorkScreen({super.key});
@@ -30,9 +33,12 @@ class _PolishReceiveWorkScreenState
   WorkerModel?             _selectedWorker;
   PolishTransactionModel?  _selectedAssignment;
   DesignModel?             _designModel;
+  /// Non-null when design weights failed to load — shown as a warning banner.
+  String?                  _designLoadError;
   DateTime                 _receiveDate = DateTime.now();
   /// The stage this batch should be sent to after Polish.
   String _nextStage = 'gold'; // default: Gold
+
 
   // ── Controllers ────────────────────────────────────────────────────────────
   final _receivedWtCtrl     = TextEditingController();
@@ -107,7 +113,16 @@ class _PolishReceiveWorkScreenState
             _recalcRejection();
           });
         }
-      } catch (_) {}
+      } catch (e) {
+        // Design load failed — rejection weights cannot be auto-calculated.
+        // Show a warning so the operator knows to enter values manually.
+        if (mounted) {
+          setState(() {
+            _designModel = null;
+            _designLoadError = formatNetworkError(e);
+          });
+        }
+      }
     }
   }
 
@@ -220,7 +235,7 @@ class _PolishReceiveWorkScreenState
       context.pop();
     } else {
       final err = ref.read(polishReceiveWorkProvider).error;
-      _snack('Error: $err', isError: true);
+      _snack(formatNetworkError(err), isError: true);
     }
   }
 
@@ -262,7 +277,7 @@ class _PolishReceiveWorkScreenState
             workersAsync.when(
               data: (workers) => _karigarDropdown(workers, isLoading),
               loading: () => const LinearProgressIndicator(),
-              error: (e, _) => Text('Error: $e'),
+              error: (e, _) => Text(formatNetworkError(e)),
             ),
 
             const SizedBox(height: 20),
@@ -277,7 +292,7 @@ class _PolishReceiveWorkScreenState
                 return assignAsync.when(
                   data: (list) => _assignmentDropdown(list, isLoading),
                   loading: () => const LinearProgressIndicator(),
-                  error: (e, _) => Text('Error: $e'),
+                  error: (e, _) => Text(formatNetworkError(e)),
                 );
               }),
             ],
@@ -412,7 +427,7 @@ class _PolishReceiveWorkScreenState
               const SizedBox(height: 20),
               _step('5', 'Next Stage'),
               const SizedBox(height: 8),
-              _NextStagePicker(
+              NextStagePicker(
                 availableStages: const [
                   ('gold',      'Gold Plating',  Icons.workspace_premium_rounded),
                   ('mena',      'Mena (Enamel)', Icons.format_paint_rounded),
@@ -426,7 +441,7 @@ class _PolishReceiveWorkScreenState
               const SizedBox(height: 14),
               _sectionLabel('Date Received'),
               const SizedBox(height: 8),
-              _DatePicker(
+              ReceiveDatePicker(
                 value: _receiveDate,
                 onChanged: (d) => setState(() => _receiveDate = d),
               ),
@@ -708,9 +723,30 @@ class _PolishReceiveWorkScreenState
           ),
           if (_designModel == null) ...[
             const SizedBox(height: 8),
-            const Text(
-              '⚠ Set count is 0 because design weights not loaded.',
-              style: TextStyle(fontSize: 11, color: AppColors.warning),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.warningLight,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.warning_amber_rounded,
+                      size: 14, color: AppColors.warning),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      _designLoadError != null
+                          ? 'Design weights could not be loaded: $_designLoadError'
+                              ' — enter rejection weights manually.'
+                          : 'Design weights not loaded — rejection weights will be 0. Enter manually.',
+                      style: const TextStyle(
+                          fontSize: 11, color: AppColors.warning),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ],
@@ -982,135 +1018,3 @@ class _PolishReceiveWorkScreenState
   }
 }
 
-// ─── Inline date picker ───────────────────────────────────────────────────────
-class _DatePicker extends StatelessWidget {
-  final DateTime value;
-  final ValueChanged<DateTime> onChanged;
-  const _DatePicker({required this.value, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () async {
-        final picked = await showDatePicker(
-          context: context,
-          initialDate: value,
-          firstDate: DateTime(2020),
-          lastDate: DateTime.now().add(const Duration(days: 1)),
-        );
-        if (picked != null) onChanged(picked);
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Row(children: [
-          const Icon(Icons.calendar_today_outlined,
-              size: 18, color: AppColors.textSecondary),
-          const SizedBox(width: 12),
-          Text(DateFormat('dd MMMM yyyy').format(value),
-              style: AppTextStyles.bodyMedium),
-        ]),
-      ),
-    );
-  }
-}
-
-// ─── Next Stage Picker ────────────────────────────────────────────────────────
-
-/// A compact row of tappable stage option cards.
-/// [availableStages] is a list of (dbKey, label, icon) records.
-class _NextStagePicker extends StatelessWidget {
-  final List<(String, String, IconData)> availableStages;
-  final String selected;
-  final ValueChanged<String> onChanged;
-
-  const _NextStagePicker({
-    required this.availableStages,
-    required this.selected,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Where should this batch go next?',
-            style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: availableStages.map((s) {
-              final (key, label, icon) = s;
-              final isSelected = selected == key;
-              final color = _colorForStage(key);
-              return Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: GestureDetector(
-                    onTap: () => onChanged(key),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? color.withValues(alpha: 0.12)
-                            : AppColors.background,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: isSelected ? color : AppColors.border,
-                          width: isSelected ? 1.5 : 1,
-                        ),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(icon,
-                              size: 18,
-                              color: isSelected ? color : AppColors.textSecondary),
-                          const SizedBox(height: 4),
-                          Text(
-                            label,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: isSelected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              color: isSelected ? color : AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Color _colorForStage(String key) {
-    switch (key) {
-      case 'gold':      return AppColors.stageGold;
-      case 'mena':      return AppColors.stageMena;
-      case 'packaging': return AppColors.stagePackaging;
-      default:          return AppColors.primary;
-    }
-  }
-}

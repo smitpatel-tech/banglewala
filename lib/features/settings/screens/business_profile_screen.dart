@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,18 +23,23 @@ class _BusinessProfileScreenState
   bool _isSaving  = false;
 
   // Form controllers
-  final _nameCtrl    = TextEditingController();
-  final _addressCtrl = TextEditingController();
-  final _cityCtrl    = TextEditingController();
-  final _stateCtrl   = TextEditingController();
-  final _pincodeCtrl = TextEditingController();
-  final _phoneCtrl   = TextEditingController();
-  final _emailCtrl   = TextEditingController();
-  final _gstinCtrl   = TextEditingController();
+  final _nameCtrl       = TextEditingController();
+  final _bankBranchCtrl = TextEditingController();
+  final _addressCtrl    = TextEditingController();
+  final _cityCtrl       = TextEditingController();
+  final _stateCtrl      = TextEditingController();
+  final _pincodeCtrl    = TextEditingController();
+  final _phoneCtrl      = TextEditingController();
+  final _emailCtrl      = TextEditingController();
+  final _gstinCtrl      = TextEditingController();
+  final _bankNameCtrl   = TextEditingController();
+  final _accountCtrl    = TextEditingController();
+  final _ifscCtrl       = TextEditingController();
 
   @override
   void dispose() {
     _nameCtrl.dispose();
+    _bankBranchCtrl.dispose();
     _addressCtrl.dispose();
     _cityCtrl.dispose();
     _stateCtrl.dispose();
@@ -41,18 +47,25 @@ class _BusinessProfileScreenState
     _phoneCtrl.dispose();
     _emailCtrl.dispose();
     _gstinCtrl.dispose();
+    _bankNameCtrl.dispose();
+    _accountCtrl.dispose();
+    _ifscCtrl.dispose();
     super.dispose();
   }
 
   void _populateControllers(BusinessSettings s) {
-    _nameCtrl.text    = s.businessName;
-    _addressCtrl.text = s.address  ?? '';
-    _cityCtrl.text    = s.city     ?? '';
-    _stateCtrl.text   = s.state    ?? '';
-    _pincodeCtrl.text = s.pincode  ?? '';
-    _phoneCtrl.text   = s.phone    ?? '';
-    _emailCtrl.text   = s.email    ?? '';
-    _gstinCtrl.text   = s.gstin    ?? '';
+    _nameCtrl.text      = s.businessName;
+    _bankBranchCtrl.text= s.bankBranch    ?? '';
+    _addressCtrl.text   = s.address       ?? '';
+    _cityCtrl.text      = s.city          ?? '';
+    _stateCtrl.text     = s.state         ?? '';
+    _pincodeCtrl.text   = s.pincode       ?? '';
+    _phoneCtrl.text     = s.phone         ?? '';
+    _emailCtrl.text     = s.email         ?? '';
+    _gstinCtrl.text     = s.gstin         ?? '';
+    _bankNameCtrl.text  = s.bankName      ?? '';
+    _accountCtrl.text   = s.accountNumber ?? '';
+    _ifscCtrl.text      = s.ifscCode      ?? '';
   }
 
   Future<void> _save(BusinessSettings current) async {
@@ -60,14 +73,18 @@ class _BusinessProfileScreenState
     setState(() => _isSaving = true);
 
     final updated = current.copyWith(
-      businessName: _nameCtrl.text.trim(),
-      address:  _addressCtrl.text.trim().isEmpty ? null : _addressCtrl.text.trim(),
-      city:     _cityCtrl.text.trim().isEmpty    ? null : _cityCtrl.text.trim(),
-      state:    _stateCtrl.text.trim().isEmpty   ? null : _stateCtrl.text.trim(),
-      pincode:  _pincodeCtrl.text.trim().isEmpty ? null : _pincodeCtrl.text.trim(),
-      phone:    _phoneCtrl.text.trim().isEmpty   ? null : _phoneCtrl.text.trim(),
-      email:    _emailCtrl.text.trim().isEmpty   ? null : _emailCtrl.text.trim(),
-      gstin:    _gstinCtrl.text.trim().isEmpty   ? null : _gstinCtrl.text.trim(),
+      businessName:  _nameCtrl.text.trim(),
+      bankBranch:    _bankBranchCtrl.text.trim().isEmpty   ? null : _bankBranchCtrl.text.trim(),
+      address:       _addressCtrl.text.trim().isEmpty  ? null : _addressCtrl.text.trim(),
+      city:          _cityCtrl.text.trim().isEmpty      ? null : _cityCtrl.text.trim(),
+      state:         _stateCtrl.text.trim().isEmpty     ? null : _stateCtrl.text.trim(),
+      pincode:       _pincodeCtrl.text.trim().isEmpty   ? null : _pincodeCtrl.text.trim(),
+      phone:         _phoneCtrl.text.trim().isEmpty     ? null : _phoneCtrl.text.trim(),
+      email:         _emailCtrl.text.trim().isEmpty     ? null : _emailCtrl.text.trim(),
+      gstin:         _gstinCtrl.text.trim().isEmpty     ? null : _gstinCtrl.text.trim().toUpperCase(),
+      bankName:      _bankNameCtrl.text.trim().isEmpty  ? null : _bankNameCtrl.text.trim(),
+      accountNumber: _accountCtrl.text.trim().isEmpty   ? null : _accountCtrl.text.trim(),
+      ifscCode:      _ifscCtrl.text.trim().isEmpty      ? null : _ifscCtrl.text.trim().toUpperCase(),
     );
 
     final result =
@@ -81,7 +98,7 @@ class _BusinessProfileScreenState
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(result is SaveSuccess
           ? '✓ Profile saved!'
-          : 'Error: ${(result as SaveError).message}'),
+          : formatNetworkError((result as SaveError).message)),
       backgroundColor:
           result is SaveSuccess ? AppColors.success : AppColors.error,
     ));
@@ -157,18 +174,28 @@ class _BusinessProfileScreenState
       ),
       body: settingsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
-        data: (settings) => Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              // ── Logo ──────────────────────────────────────────────────
+        error: (e, _) => Center(child: Text(formatNetworkError(e))),
+        data: (settings) {
+          // Keep controllers updated when not actively editing
+          if (!_isEditing) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && !_isEditing) {
+                _populateControllers(settings);
+              }
+            });
+          }
+          return Form(
+            key: _formKey,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                // ── Logo ──────────────────────────────────────────────────
               const SizedBox(height: 8),
               _LogoSection(
                 logoUrl: settings.logoUrl,
                 businessName: settings.businessName,
                 onPickLogo: _pickLogo,
+                isEditing: _isEditing,
               ),
               const SizedBox(height: 24),
 
@@ -182,9 +209,7 @@ class _BusinessProfileScreenState
                     label: 'Business Name *',
                     controller: _nameCtrl,
                     icon: Icons.storefront_outlined,
-                    hint: settings.businessName.isEmpty
-                        ? 'Enter business name'
-                        : settings.businessName,
+                    hint: 'Enter business name',
                     readOnly: !_isEditing,
                     validator: (v) =>
                         v == null || v.trim().isEmpty ? 'Required' : null,
@@ -193,8 +218,16 @@ class _BusinessProfileScreenState
                     label: 'GSTIN',
                     controller: _gstinCtrl,
                     icon: Icons.receipt_long_outlined,
-                    hint: settings.gstin ?? 'GST number',
+                    hint: 'GST number',
                     readOnly: !_isEditing,
+                    textCapitalization: TextCapitalization.characters,
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) return null;
+                      if (!RegExp(r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$').hasMatch(v.trim().toUpperCase())) {
+                        return 'Invalid GSTIN format';
+                      }
+                      return null;
+                    },
                   ),
                 ],
               ),
@@ -210,17 +243,31 @@ class _BusinessProfileScreenState
                     label: 'Phone',
                     controller: _phoneCtrl,
                     icon: Icons.phone_outlined,
-                    hint: settings.phone ?? 'Phone number',
+                    hint: 'Phone number',
                     readOnly: !_isEditing,
                     keyboardType: TextInputType.phone,
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) return null;
+                      if (!RegExp(r'^\d{10}$').hasMatch(v.trim())) {
+                        return 'Must be exactly 10 digits';
+                      }
+                      return null;
+                    },
                   ),
                   _field(
                     label: 'Email',
                     controller: _emailCtrl,
                     icon: Icons.email_outlined,
-                    hint: settings.email ?? 'Email address',
+                    hint: 'Email address',
                     readOnly: !_isEditing,
                     keyboardType: TextInputType.emailAddress,
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) return null;
+                      if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(v.trim())) {
+                        return 'Invalid email address';
+                      }
+                      return null;
+                    },
                   ),
                 ],
               ),
@@ -236,7 +283,7 @@ class _BusinessProfileScreenState
                     label: 'Street Address',
                     controller: _addressCtrl,
                     icon: Icons.location_on_outlined,
-                    hint: settings.address ?? 'Enter address',
+                    hint: 'Enter address',
                     readOnly: !_isEditing,
                     maxLines: 2,
                   ),
@@ -246,7 +293,7 @@ class _BusinessProfileScreenState
                         label: 'City',
                         controller: _cityCtrl,
                         icon: Icons.location_city_outlined,
-                        hint: settings.city ?? 'City',
+                        hint: 'City',
                         readOnly: !_isEditing,
                       ),
                     ),
@@ -256,7 +303,7 @@ class _BusinessProfileScreenState
                         label: 'State',
                         controller: _stateCtrl,
                         icon: Icons.map_outlined,
-                        hint: settings.state ?? 'State',
+                        hint: 'State',
                         readOnly: !_isEditing,
                       ),
                     ),
@@ -265,16 +312,78 @@ class _BusinessProfileScreenState
                     label: 'Pincode',
                     controller: _pincodeCtrl,
                     icon: Icons.pin_outlined,
-                    hint: settings.pincode ?? 'Pincode',
+                    hint: 'Pincode',
                     readOnly: !_isEditing,
                     keyboardType: TextInputType.number,
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) return null;
+                      if (!RegExp(r'^\d{6}$').hasMatch(v.trim())) {
+                        return 'Must be exactly 6 digits';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+
+              // ── Bank Details ──────────────────────────────────────────
+              _SectionCard(
+                label: 'Bank Details',
+                color: surfaceColor,
+                borderColor: borderColor,
+                children: [
+                  _field(
+                    label: 'Bank Name',
+                    controller: _bankNameCtrl,
+                    icon: Icons.account_balance_outlined,
+                    hint: 'e.g. HDFC Bank',
+                    readOnly: !_isEditing,
+                  ),
+                  _field(
+                    label: 'Bank Branch',
+                    controller: _bankBranchCtrl,
+                    icon: Icons.account_balance_outlined,
+                    hint: 'e.g. Main Branch',
+                    readOnly: !_isEditing,
+                  ),
+                  _field(
+                    label: 'Account Number',
+                    controller: _accountCtrl,
+                    icon: Icons.credit_card_outlined,
+                    hint: 'Account number',
+                    readOnly: !_isEditing,
+                    keyboardType: TextInputType.number,
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) return null;
+                      if (!RegExp(r'^\d+$').hasMatch(v.trim())) {
+                        return 'Must contain only digits';
+                      }
+                      return null;
+                    },
+                  ),
+                  _field(
+                    label: 'IFSC Code',
+                    controller: _ifscCtrl,
+                    icon: Icons.tag_outlined,
+                    hint: 'e.g. HDFC0001234',
+                    readOnly: !_isEditing,
+                    textCapitalization: TextCapitalization.characters,
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) return null;
+                      if (!RegExp(r'^[A-Z]{4}0[A-Z0-9]{6}$').hasMatch(v.trim().toUpperCase())) {
+                        return 'Invalid IFSC Code format';
+                      }
+                      return null;
+                    },
                   ),
                 ],
               ),
               const SizedBox(height: 32),
             ],
           ),
-        ),
+        );
+        },
       ),
     );
   }
@@ -287,6 +396,7 @@ class _BusinessProfileScreenState
     String? hint,
     int maxLines = 1,
     TextInputType? keyboardType,
+    TextCapitalization textCapitalization = TextCapitalization.none,
     String? Function(String?)? validator,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -297,6 +407,7 @@ class _BusinessProfileScreenState
         readOnly: readOnly,
         maxLines: maxLines,
         keyboardType: keyboardType,
+        textCapitalization: textCapitalization,
         validator: validator,
         decoration: InputDecoration(
           labelText: label,
@@ -319,10 +430,12 @@ class _LogoSection extends StatelessWidget {
   final String? logoUrl;
   final String businessName;
   final VoidCallback onPickLogo;
+  final bool isEditing;
   const _LogoSection({
     required this.logoUrl,
     required this.businessName,
     required this.onPickLogo,
+    required this.isEditing,
   });
 
   @override
@@ -374,30 +487,33 @@ class _LogoSection extends StatelessWidget {
                         ),
                 ),
               ),
-              Positioned(
-                bottom: 0,
-                right: 0,
-                child: GestureDetector(
-                  onTap: onPickLogo,
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 2),
+              if (isEditing)
+                Positioned(
+                  bottom: 0,
+                  right: 0,
+                  child: GestureDetector(
+                    onTap: onPickLogo,
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2),
+                      ),
+                      child: const Icon(Icons.camera_alt_rounded,
+                          color: Colors.white, size: 18),
                     ),
-                    child: const Icon(Icons.camera_alt_rounded,
-                        color: Colors.white, size: 18),
                   ),
                 ),
-              ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text('Tap camera to change logo',
-              style: AppTextStyles.bodySmall
-                  .copyWith(color: AppColors.textSecondary)),
+          if (isEditing) ...[
+            const SizedBox(height: 8),
+            Text('Tap camera to change logo',
+                style: AppTextStyles.bodySmall
+                    .copyWith(color: AppColors.textSecondary)),
+          ],
         ],
       ),
     );

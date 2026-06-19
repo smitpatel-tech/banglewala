@@ -180,7 +180,7 @@ class GoldRepository {
 
       return GoldBatchSummary(
         batchId: id,
-        batchLabel: '#BTL-${id.substring(0, 4).toUpperCase()}',
+        batchLabel: r['batch_number'] as String? ?? '#BTL-${id.substring(0, 4).toUpperCase()}',
         designId: r['design_id'] as String?,
         designName: designs?['name_en'] as String?,
         designNumber: designs?['design_number'] as String?,

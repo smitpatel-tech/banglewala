@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/services/supabase_service.dart';
 import '../../../shared/models/worker_model.dart';
 import '../../dashboard/providers/tracking_providers.dart';
+import '../../manufacturing/providers/metal_management_provider.dart';
 import '../models/polish_models.dart';
 import '../repositories/polish_repository.dart';
 import '../utils/polish_calculations.dart';
@@ -60,7 +61,8 @@ final activeAssignmentsForWorkerProvider =
 /// All completed polish assignments with rejections (for Metal tab).
 final polishRejectionsProvider =
     FutureProvider<List<PolishTransactionModel>>((ref) async {
-  return ref.watch(polishRepositoryProvider).fetchPolishRejections();
+  final filterMonth = ref.watch(metalPurchaseFilterMonthProvider);
+  return ref.watch(polishRepositoryProvider).fetchPolishRejections(filterMonth: filterMonth);
 });
 
 // ── Hisab ─────────────────────────────────────────────────────────────────────

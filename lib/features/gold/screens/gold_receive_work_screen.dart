@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +14,8 @@ import '../../../features/inventory/repositories/designs_repository.dart';
 import '../models/gold_models.dart';
 import '../providers/gold_providers.dart';
 import '../utils/gold_calculations.dart';
+import '../../polish/screens/widgets/receive_date_picker.dart';
+import '../../polish/screens/widgets/next_stage_picker.dart';
 
 class GoldReceiveWorkScreen extends ConsumerStatefulWidget {
   const GoldReceiveWorkScreen({super.key});
@@ -223,7 +226,7 @@ class _GoldReceiveWorkScreenState
       context.pop();
     } else {
       final err = ref.read(goldReceiveWorkProvider).error;
-      _snack('Error: $err', isError: true);
+      _snack(formatNetworkError(err), isError: true);
     }
   }
 
@@ -265,7 +268,7 @@ class _GoldReceiveWorkScreenState
             workersAsync.when(
               data: (workers) => _karigarDropdown(workers, isLoading),
               loading: () => const LinearProgressIndicator(),
-              error: (e, _) => Text('Error: $e'),
+              error: (e, _) => Text(formatNetworkError(e)),
             ),
 
             const SizedBox(height: 20),
@@ -280,7 +283,7 @@ class _GoldReceiveWorkScreenState
                 return assignAsync.when(
                   data: (list) => _assignmentDropdown(list, isLoading),
                   loading: () => const LinearProgressIndicator(),
-                  error: (e, _) => Text('Error: $e'),
+                  error: (e, _) => Text(formatNetworkError(e)),
                 );
               }),
             ],
@@ -392,7 +395,7 @@ class _GoldReceiveWorkScreenState
               const SizedBox(height: 20),
               _step('5', 'Next Stage'),
               const SizedBox(height: 8),
-              _NextStagePicker(
+              NextStagePicker(
                 availableStages: const [
                   ('mena',      'Mena (Enamel)', Icons.format_paint_rounded),
                   ('packaging', 'Packaging',     Icons.local_shipping_rounded),
@@ -405,7 +408,7 @@ class _GoldReceiveWorkScreenState
               const SizedBox(height: 14),
               _sectionLabel('Date Received'),
               const SizedBox(height: 8),
-              _DatePicker(
+              ReceiveDatePicker(
                 value: _receiveDate,
                 onChanged: (d) => setState(() => _receiveDate = d),
               ),
@@ -945,141 +948,4 @@ class _GoldReceiveWorkScreenState
   }
 }
 
-// ─── Date Picker ─────────────────────────────────────────────────────────────
 
-class _DatePicker extends StatelessWidget {
-  final DateTime value;
-  final ValueChanged<DateTime> onChanged;
-  const _DatePicker({required this.value, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () async {
-        final picked = await showDatePicker(
-          context: context,
-          initialDate: value,
-          firstDate: DateTime(2020),
-          lastDate: DateTime.now().add(const Duration(days: 1)),
-        );
-        if (picked != null) onChanged(picked);
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.calendar_today_outlined,
-                size: 18, color: AppColors.textSecondary),
-            const SizedBox(width: 12),
-            Text(
-              DateFormat('dd MMMM yyyy').format(value),
-              style: AppTextStyles.bodyMedium,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ─── Next Stage Picker ────────────────────────────────────────────────────────
-
-class _NextStagePicker extends StatelessWidget {
-  final List<(String, String, IconData)> availableStages;
-  final String selected;
-  final ValueChanged<String> onChanged;
-
-  const _NextStagePicker({
-    required this.availableStages,
-    required this.selected,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Where should this batch go next?',
-            style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: availableStages.map((s) {
-              final (key, label, icon) = s;
-              final isSelected = selected == key;
-              final color = _colorForStage(key);
-              return Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: GestureDetector(
-                    onTap: () => onChanged(key),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? color.withValues(alpha: 0.12)
-                            : AppColors.background,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: isSelected ? color : AppColors.border,
-                          width: isSelected ? 1.5 : 1,
-                        ),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(icon,
-                              size: 22,
-                              color: isSelected
-                                  ? color
-                                  : AppColors.textSecondary),
-                          const SizedBox(height: 6),
-                          Text(
-                            label,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: isSelected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              color: isSelected
-                                  ? color
-                                  : AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Color _colorForStage(String key) {
-    switch (key) {
-      case 'mena':      return AppColors.stageMena;
-      case 'packaging': return AppColors.stagePackaging;
-      default:          return AppColors.primary;
-    }
-  }
-}

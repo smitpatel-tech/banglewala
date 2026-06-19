@@ -1,3 +1,4 @@
+import 'package:bangle_erp/core/utils/error_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -75,7 +76,7 @@ class _AddPackagingTypeDialogState
       final err = ref.read(packagingTypeActionProvider).error;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Error: $err'),
+          content: Text(formatNetworkError(err)),
           backgroundColor: AppColors.error,
           behavior: SnackBarBehavior.floating,
         ),

@@ -4,7 +4,7 @@ import '../../../core/constants/app_colors.dart';
 import 'tabs/unpacked_batches_tab.dart';
 import 'tabs/packaging_types_tab.dart';
 
-import 'tabs/active_packaging_batches_tab.dart';
+import 'tabs/work_tab.dart';
 
 class PackagingHomeScreen extends StatelessWidget {
   const PackagingHomeScreen({super.key});
@@ -65,7 +65,7 @@ class PackagingHomeScreen extends StatelessWidget {
                   ),
                   Tab(
                     icon: Icon(Icons.cached_rounded, size: 20),
-                    text: 'Active',
+                    text: 'Work',
                   ),
                   Tab(
                     icon: Icon(Icons.inventory_2_rounded, size: 20),
@@ -87,7 +87,7 @@ class PackagingHomeScreen extends StatelessWidget {
         body: const TabBarView(
           children: [
             UnpackedBatchesTab(),
-            ActivePackagingBatchesTab(),
+            WorkTab(),
             PackagingTypesTab(),
           ],
         ),

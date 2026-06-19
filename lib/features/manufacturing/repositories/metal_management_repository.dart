@@ -14,11 +14,18 @@ class MetalManagementRepository {
     await _supabase.from('metal_purchases').insert(purchase.toInsertMap());
   }
 
-  Future<List<MetalPurchaseModel>> getMetalPurchases() async {
-    final response = await _supabase
-        .from('metal_purchases')
-        .select()
-        .order('date', ascending: false);
+  Future<List<MetalPurchaseModel>> getMetalPurchases({DateTime? filterMonth}) async {
+    var query = _supabase.from('metal_purchases').select();
+
+    if (filterMonth != null) {
+      final start = DateTime(filterMonth.year, filterMonth.month, 1);
+      final end = DateTime(filterMonth.year, filterMonth.month + 1, 1);
+      query = query
+          .gte('date', start.toIso8601String())
+          .lt('date', end.toIso8601String());
+    }
+
+    final response = await query.order('date', ascending: false);
 
     return (response as List)
         .map((e) => MetalPurchaseModel.fromMap(e as Map<String, dynamic>))
@@ -109,13 +116,15 @@ class MetalManagementRepository {
   }
 
   /// Fetches total grams of metal currently IN PROCESSING (give work done, not yet received).
+  /// Only counts 'active' (not completed or cancelled) batches.
   Future<double> fetchKarigarMetalInProcessing(String workerId) async {
     final response = await _supabase
         .from('stage_transactions')
         .select('weight_given')
         .eq('worker_id', workerId)
         .eq('stage', 'raw_bangles')
-        .eq('transaction_type', 'give');
+        .eq('transaction_type', 'give')
+        .eq('status', 'active'); // ← only count active (in-progress) batches
 
     double totalGrams = 0.0;
     for (final row in response as List) {
@@ -125,20 +134,38 @@ class MetalManagementRepository {
   }
 
   /// Cancels a "give" stage transaction by marking its status as 'cancelled'.
-  /// This causes the metal to reappear in the karigar's available balance automatically
-  /// (once the SQL function get_karigar_metal_balance is updated to ignore cancelled rows).
+  /// Guards against cancelling already-completed or already-cancelled transactions.
   Future<void> cancelGiveWork(String transactionId) async {
-    await _supabase
+    final response = await _supabase
         .from('stage_transactions')
         .update({'status': 'cancelled'})
-        .eq('id', transactionId);
+        .eq('id', transactionId)
+        .eq('status', 'active') // Safety: only cancel if still active
+        .select('id')
+        .maybeSingle();
+
+    if (response == null) {
+      throw Exception(
+        'Cannot cancel: batch is already completed or was already cancelled.',
+      );
+    }
   }
 
-  Future<List<ScrapLogModel>> fetchScrapLogs() async {
-    final response = await _supabase
+  Future<List<ScrapLogModel>> fetchScrapLogs({DateTime? filterMonth}) async {
+    var query = _supabase
         .from('scrap_log')
-        .select('*, designs(name_en, design_number, photo_url)')
-        .order('date', ascending: false);
+        .select('*, designs(name_en, design_number, photo_url)');
+
+    if (filterMonth != null) {
+      final start = DateTime(filterMonth.year, filterMonth.month, 1);
+      final end = DateTime(filterMonth.year, filterMonth.month + 1, 1);
+      query = query
+          .gte('date', start.toIso8601String())
+          .lt('date', end.toIso8601String());
+    }
+
+    final response = await query.order('date', ascending: false);
+
     return (response as List)
         .map((e) => ScrapLogModel.fromMap(e as Map<String, dynamic>))
         .toList();
